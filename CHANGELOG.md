@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.1
+**Fixes: freezing, slowness and "not responding"**
+- The orb now redraws quickly only while it's actually doing something (listening, thinking, speaking). Idle it draws far less, and while hidden it barely draws at all. The side panel does the same.
+- Pressing Stop (or starting a new chat) no longer freezes the window: shutting down Claude Code now happens in the background.
+- Speech-to-text leaves a couple of CPU cores free, so the rest of the PC stays smooth while it listens.
+- The phone-address lookup can no longer hang the app on a slow network.
+- If Wisp ever freezes, `wisp.log` now records the exact line it was stuck on; if Python itself crashes, the details go to `wisp-crash.log`. These stay on your computer.
+- Fixed a latent drawing bug that could crash the orb on a non-transparent background.
+
+**New: Fish Audio custom voices**
+- Settings → Voice → Voice engine → *Fish Audio (custom voices)*. Add your own Fish Audio API key (stored encrypted, like the Claude key), paste a voice ID or fish.audio link, pick a model, and press *Test*, which tells you in plain words what's wrong (bad key, no credit, wrong voice ID, no internet).
+- Your speaking-speed setting applies to Fish voices. The Composed AI effect is an optional switch.
+- If Fish Audio fails, Wisp falls back to the Microsoft voice automatically.
+
 ## 0.2.0
 - A whole new look: a holographic design across every window - near-black glass, thin glowing lines, cut corners and corner brackets
   - The orb is now a precise holographic lens instead of a glowing blob: live audio bars while you talk, a radar sweep while it thinks, pulse rings while it speaks. Its faint parts stay visible on any wallpaper

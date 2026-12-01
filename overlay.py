@@ -345,7 +345,7 @@ class FullHud:
             return
         if not quiet:
             self.last_activity = t
-        self.hud.after(33, self._tick)
+        self.hud.after(40, self._tick)
 
     def _draw_panels(self, t):
         c, u, A = self.c, self.u, self.accent

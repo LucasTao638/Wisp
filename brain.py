@@ -357,14 +357,19 @@ class LiveSession:
         result["error"] = result["error"] or err[-500:] or "Claude Code stopped."
         return result
 
-    def stop(self):
+    def stop(self, background=False):
+        """End Claude Code. background=True hands the (sometimes slow) process-tree kill to another thread,
+        so the window doesn't freeze; the process is detached first, so a new request can't be hit by it."""
         proc, self.proc = self.proc, None
         if proc and proc.poll() is None:
-            kill_tree(proc)
+            if background:
+                threading.Thread(target=kill_tree, args=(proc,), daemon=True, name="stop-claude").start()
+            else:
+                kill_tree(proc)
 
     def reset(self):
         """Forget the conversation and start fresh."""
-        self.stop()
+        self.stop(background=True)
         self.session_id = None
 
 

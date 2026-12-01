@@ -315,7 +315,7 @@ class TalkWidget:
         if self.win is None:
             return
         self._draw_dynamic()
-        self.win.after(40, self._tick)
+        self.win.after(40 if self.state != "ready" else 100, self._tick)
 
     # ---------- events from Wisp ----------
     def on_event(self, kind, text):

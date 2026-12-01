@@ -54,7 +54,7 @@ def draw_orb(c, cx, cy, s, colour, pulse, spin, t, ripples, tag="orb", bg=KEY, d
         (that shows as black lines over your wallpaper), so it becomes a dimmer shade instead."""
         if see_through:
             return mix(colour, "#0a1c26", (1 - frac) * 0.55)
-        return tone(frac)
+        return mix(bg, colour, frac)
 
     def ring(r, frac, width=1):
         c.create_oval(cx - r, cy - r, cx + r, cy + r, outline=tone(frac), width=width, tags=tag)

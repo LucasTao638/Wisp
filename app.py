@@ -31,6 +31,10 @@ sys.excepthook = lambda t, e, tb: _log_crash("main", t, e, tb)
 threading.excepthook = lambda a: _log_crash(f"thread {a.thread.name if a.thread else ''}", a.exc_type, a.exc_value,
                                             a.exc_traceback)
 
+import watchdog  # noqa: E402
+
+watchdog.start()
+
 cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 
 # The setup screen: on the first run, after installing (the installers pass --setup), or from the menu.

@@ -18,6 +18,7 @@ import autostart
 import background
 import remote
 import updates
+import watchdog
 import i18n
 from i18n import L, t
 tr = t  # same function; for places where t means the time
@@ -303,6 +304,7 @@ class OrbApp:
 
     # ---------- events from the assistant ----------
     def poll(self):
+        watchdog.heartbeat()
         try:
             while True:
                 kind, text = self.events.get_nowait()
@@ -401,7 +403,16 @@ class OrbApp:
         caption = clean_markdown(self.caption)
         c.itemconfig(self.caption_id, text=caption if len(caption) < 230 else caption[:227] + "…")
         c.tag_raise("orb")
-        self.root.after(33, self.animate)
+        self.root.after(self._frame_delay(status), self.animate)
+
+    def _frame_delay(self, status):
+        """Draw as often as the orb is actually moving fast. Idle = slow, hidden = barely, so the window
+        thread stays free (this is what used to make Wisp feel slow and 'not responding')."""
+        if not self.corner_visible:
+            return 250
+        if status in ("listening", "speaking", "thinking", "starting") or self.ripples:
+            return 33
+        return 66
 
     def _timer_line(self, t):
         """'⏱ Pasta 4:32' under the status, when a timer is running (checked twice a second)."""

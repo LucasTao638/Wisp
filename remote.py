@@ -109,13 +109,27 @@ def local_addresses(port):
         s.close()
     except OSError:
         pass
-    try:
-        for ip in socket.gethostbyname_ex(socket.gethostname())[2]:
-            if ip not in ips and not ip.startswith("127."):
-                ips.append(ip)
-    except OSError:
-        pass
+    for ip in _host_addresses():
+        if ip not in ips and not ip.startswith("127."):
+            ips.append(ip)
     return [f"http://{ip}:{port}" for ip in ips]
+
+
+_host_ips = []
+
+
+def _host_addresses():
+    """Every address of this PC. The hostname lookup can hang on a slow network, so it runs on its own
+    thread and we wait at most a moment; the last answer is reused if it's late."""
+    def look():
+        try:
+            _host_ips[:] = socket.gethostbyname_ex(socket.gethostname())[2]
+        except OSError:
+            pass
+    t = threading.Thread(target=look, daemon=True)
+    t.start()
+    t.join(0.7)
+    return list(_host_ips)
 
 
 # ---------- PC controls the phone can use ----------

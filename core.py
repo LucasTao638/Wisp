@@ -194,7 +194,9 @@ class Assistant:
             self.recording = False
             self._recorder.stop()
         if was_busy:
-            self.session.stop()  # ends Claude Code and anything it started; restarts on the next request
+            # ends Claude Code and anything it started (restarts on the next request). Done off the window's
+            # thread: killing the process tree can take seconds on Windows, and the window must not freeze.
+            self.session.stop(background=True)
         if not quiet:
             self.emit("info", t("stopped"))
         self.emit("status", "ready")

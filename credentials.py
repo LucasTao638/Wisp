@@ -35,6 +35,8 @@ def _dpapi(data, encrypt):
 
 
 KEYCHAIN_SERVICE = "Wisp - Anthropic API key"
+FISH_FILE = ROOT / "secrets_fish.bin"
+FISH_SERVICE = "Wisp - Fish Audio API key"
 
 
 def _keychain(*args, input_text=None):
@@ -42,34 +44,36 @@ def _keychain(*args, input_text=None):
     return subprocess.run(["security", *args], capture_output=True, text=True, input=input_text, timeout=15)
 
 
-def save_api_key(key):
+def save_api_key(key, _file=None, _service=None):
+    _file, _service = _file or FILE, _service or KEYCHAIN_SERVICE
     key = (key or "").strip()
     if sys.platform == "darwin":
-        _keychain("delete-generic-password", "-s", KEYCHAIN_SERVICE)
+        _keychain("delete-generic-password", "-s", _service)
         if key:
-            r = _keychain("add-generic-password", "-s", KEYCHAIN_SERVICE, "-a", "wisp", "-w", key, "-U")
+            r = _keychain("add-generic-password", "-s", _service, "-a", "wisp", "-w", key, "-U")
             if r.returncode != 0:
                 raise OSError(r.stderr.strip() or "Couldn't save to the Keychain")
         return
     if not key:
-        FILE.unlink(missing_ok=True)
+        _file.unlink(missing_ok=True)
         return
     data = key.encode()
     if sys.platform == "win32":
-        FILE.write_bytes(b"DPAPI" + _dpapi(data, True))
+        _file.write_bytes(b"DPAPI" + _dpapi(data, True))
     else:  # only used when testing on other systems
-        FILE.write_bytes(b"PLAIN" + data)
+        _file.write_bytes(b"PLAIN" + data)
 
 
-def load_api_key():
+def load_api_key(_file=None, _service=None):
+    _file, _service = _file or FILE, _service or KEYCHAIN_SERVICE
     if sys.platform == "darwin":
         try:
-            r = _keychain("find-generic-password", "-s", KEYCHAIN_SERVICE, "-w")
+            r = _keychain("find-generic-password", "-s", _service, "-w")
             return r.stdout.strip() or None if r.returncode == 0 else None
         except Exception:
             return None
     try:
-        raw = FILE.read_bytes()
+        raw = _file.read_bytes()
     except OSError:
         return None
     try:
@@ -108,3 +112,17 @@ def check_api_key(key):
         return False, f"Anthropic replied with an error ({e.code}). Try again in a moment."
     except (urllib.error.URLError, TimeoutError, OSError):
         return False, "Couldn't reach Anthropic. Check your internet connection."
+
+
+# ---------- Fish Audio (optional custom voices) ----------
+def save_fish_key(key):
+    save_api_key(key, FISH_FILE, FISH_SERVICE)
+
+
+def load_fish_key():
+    return load_api_key(FISH_FILE, FISH_SERVICE)
+
+
+def fish_masked():
+    key = load_fish_key()
+    return f"{key[:4]}…{key[-4:]}" if key and len(key) > 12 else ("set" if key else "not set")

@@ -222,6 +222,47 @@ class SettingsWindow:
         self.dropdown(r, "personality", personalities(), "butler", restart=True)
 
         self.section(L("Voice", "声音"))
+        r = self.row(L("Voice engine", "语音引擎"),
+                     L("Microsoft voices are free. Fish Audio lets you use your own or cloned voices with your "
+                       "Fish Audio API key. If Fish Audio fails, Wisp falls back to the Microsoft voice.",
+                       "微软声音免费。Fish Audio 可用你自己的 Fish Audio API 密钥使用自定义或克隆的声音。"
+                       "Fish Audio 出错时 Wisp 会改用微软声音。"))
+        self.dropdown(r, "voice_engine", [("edge", L("Microsoft (free)", "微软（免费）")),
+                                          ("fish", L("Fish Audio (custom voices)", "Fish Audio（自定义声音）"))],
+                      "edge", restart=True)
+        r = self.row(L("Fish Audio API key", "Fish Audio API 密钥"),
+                     L(f"Currently: {credentials.fish_masked()}. Stored encrypted on this computer.",
+                       f"当前：{credentials.fish_masked()}。加密保存在本机。"))
+        btns = tk.Frame(r, bg=ui.CARD)
+        btns.pack()
+        self.button(btns, L("Change", "更改"), self.change_fish_key).pack(side="left")
+        self.button(btns, L("Get a key", "获取密钥"),
+                    lambda: __import__("webbrowser").open("https://fish.audio/app/api-keys/")).pack(side="left", padx=(6, 0))
+        if credentials.load_fish_key():
+            self.button(btns, L("Remove", "删除"), self.remove_fish_key, danger=True).pack(side="left", padx=(6, 0))
+        self.fish_area = tk.Frame(self.body, bg=ui.BG)
+        self.fish_area.pack(fill="x", padx=24)
+        r = self.row(L("Fish Audio voice ID", "Fish Audio 声音 ID"),
+                     L("Paste a voice's ID or its fish.audio link. Works with any voice in the library or one you cloned.",
+                       "粘贴声音的 ID 或 fish.audio 链接。可使用声音库中的任意声音或你克隆的声音。"))
+        self.text(r, "fish_voice_id", "", width=26, restart=True)
+        r = self.row(L("Fish Audio model", "Fish Audio 模型"),
+                     L("s2-pro is the paid model; s2.1-pro-free is the free one for trying it out.",
+                       "s2-pro 为付费模型；s2.1-pro-free 为免费试用模型。"))
+        self.dropdown(r, "fish_model", [("s2-pro", "s2-pro"), ("s2.1-pro-free", "s2.1-pro-free")],
+                      "s2-pro", restart=True)
+        r = self.row(L("Add the Composed AI effect to Fish voices", "给 Fish 声音加上沉稳 AI 效果"),
+                     L("Off keeps your voice exactly as it is. Your speaking speed setting applies either way.",
+                       "关闭则保持声音原样。语速设置在两种情况下都有效。"))
+        self.switch(r, "fish_ai_effect", False, restart=True)
+        r = self.row(L("Test Fish Audio", "测试 Fish Audio"),
+                     L("Checks the key, voice ID and model, and tells you in plain words what's wrong.",
+                       "检查密钥、声音 ID 和模型，并用简单的话告诉你哪里有问题。"))
+        self.button(r, L("Test", "测试"), self.test_fish).pack()
+        self.fish_status = tk.Label(self.body, text="", bg=ui.BG, fg=ui.DIM, font=self.f["small"], anchor="w",
+                                    wraplength=540, justify="left")
+        self.fish_status.pack(fill="x", padx=24)
+
         r = self.row(L("Voice", "声音"))
         voices = ui.VOICES_ZH + ui.VOICES if i18n.is_zh() else ui.VOICES + ui.VOICES_ZH
         self.voice_var = self.dropdown(r, "edge_voice", voices, voices[0][0], restart=True)
@@ -440,6 +481,57 @@ class SettingsWindow:
                       font=self.f["small"]).pack(side="left", padx=6)
         ui.FlatButton(row, L("Get a key", "获取密钥"), lambda: ui.open_url("https://console.anthropic.com/settings/keys"),
                       font=self.f["small"]).pack(side="left")
+
+    def _fish_cfg(self):
+        return dict(ui.load_config(), **self.changes, voice_engine="fish")
+
+    def test_fish(self):
+        """Try the key / voice ID / model as typed (even before saving) and say what's wrong, if anything."""
+        import voice
+        self.fish_status.config(text=L("Testing…", "正在测试……"), fg=ui.DIM)
+
+        def work():
+            sp = voice.Speaker(self._fish_cfg())
+            if self.fish_key_pending:
+                sp._fish_key = self.fish_key_pending
+            ok, msg = sp.check_fish()
+            if ok:
+                sp.speak("Good evening. This is how I sound.")
+            self.win.after(0, lambda: self.fish_status.config(
+                text=("✓ " if ok else "✗ ") + msg, fg=ui.GREEN if ok else ui.RED))
+        threading.Thread(target=work, daemon=True).start()
+
+    fish_key_pending = None
+
+    def remove_fish_key(self):
+        credentials.save_fish_key("")
+        self.fish_key_pending = None
+        self.needs_restart = True
+        self.fish_status.config(text=L("✓ Fish Audio key removed.", "✓ Fish Audio 密钥已删除。"), fg=ui.GREEN)
+
+    def change_fish_key(self):
+        for w in self.fish_area.winfo_children():
+            w.destroy()
+        row = tk.Frame(self.fish_area, bg=ui.BG)
+        row.pack(fill="x", pady=6)
+        e = ui.entry(row, "", show="•", width=40, f=self.f["body"])
+        e.pack(side="left", ipady=4)
+
+        def save():
+            key = e.get().strip()
+            if len(key) < 16:
+                self.fish_status.config(text=L("✗ That doesn't look like a Fish Audio API key.",
+                                               "✗ 这看起来不像 Fish Audio API 密钥。"), fg=ui.RED)
+                return
+            credentials.save_fish_key(key)
+            self.fish_key_pending = key
+            self.needs_restart = True
+            for w in self.fish_area.winfo_children():
+                w.destroy()
+            self.fish_status.config(text=L("✓ Key saved. Press Test to check it.", "✓ 密钥已保存。点击测试进行检查。"),
+                                    fg=ui.GREEN)
+        ui.FlatButton(row, L("Save key", "保存密钥"), save, bg=self.accent, fg="#031018", hover=self.accent,
+                      font=self.f["small"]).pack(side="left", padx=6)
 
     def preview(self):
         import voice
