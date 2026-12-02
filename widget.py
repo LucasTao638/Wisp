@@ -146,8 +146,14 @@ class TalkWidget:
             self._schedule_hide()
 
     def _stop_hover(self, on):
+        """Highlight the Stop button. Only recolours it: redrawing the whole widget here would delete the
+        button under the mouse, which fires <Leave>, then <Enter> on the new one, and so on forever."""
+        if on == self._stop_hot:
+            return
         self._stop_hot = on
-        self._render()
+        red = holo.RED
+        self.c.itemconfig("stop_bg", fill=holo.mix(holo.PANEL, red, 0.35 if on else 0.14),
+                          outline=red if on else holo.mix(holo.PANEL, red, 0.6))
 
     def _place(self):
         """Bottom-right, just to the left of the orb (or in the corner if the orb is hidden)."""
@@ -230,7 +236,7 @@ class TalkWidget:
             red = holo.RED
             fill = holo.mix(holo.PANEL, red, 0.35 if self._stop_hot else 0.14)
             c.create_polygon(holo.chamfer(pad, y, pad + bw, y + bh, 6 * s), fill=fill,
-                             outline=red if self._stop_hot else holo.mix(holo.PANEL, red, 0.6), tags="stop")
+                             outline=red if self._stop_hot else holo.mix(holo.PANEL, red, 0.6), tags=("stop", "stop_bg"))
             c.create_text(pad + bw / 2, y + bh / 2, text="■  " + label, font=f["label"],
                           fill=holo.mix(red, "#ffffff", 0.5), tags="stop")
             import hotkeys

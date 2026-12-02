@@ -158,7 +158,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>com.wisp.assistant</string>
   <key>CFBundleExecutable</key><string>Wisp</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>${WISP_VERSION:-0.2.4}</string>
+  <key>CFBundleShortVersionString</key><string>${WISP_VERSION:-0.2.5}</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSMicrophoneUsageDescription</key><string>Wisp listens when you hold the talk key or say the wake phrase.</string>
   <key>NSAppleEventsUsageDescription</key><string>Wisp controls apps when you ask it to.</string>

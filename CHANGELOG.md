@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.5
+- Fixed Wisp freezing while talking: hovering the Stop button made the widget redraw itself endlessly. Hovering now only changes the button's colour
+
 ## 0.2.4
 - Uninstaller on Mac now keeps your Android phone pairing (android.json) when you choose to keep your data
 - Full-repo sync: every file checked against the complete 0.1.9 project, nothing missing
