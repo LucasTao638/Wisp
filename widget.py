@@ -372,7 +372,18 @@ class TalkWidget:
             self.reply_text, self.reply_colour, self.step_text = text, holo.DIM, ""
         else:
             return
-        self._render()
+        self._request_render()
+
+    def _request_render(self):
+        """Redraw once the window is idle: several events arriving together cause one redraw, not one each."""
+        if getattr(self, "_render_pending", False) or self.win is None:
+            return
+        self._render_pending = True
+
+        def go():
+            self._render_pending = False
+            self._render()
+        self.win.after_idle(go)
 
     def stop(self):
         self.app.assistant.stop()
