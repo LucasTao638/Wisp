@@ -43,10 +43,18 @@ def orb_state(app, t):
     return status, colour, pulse, spin
 
 
-def draw_orb(c, cx, cy, s, colour, pulse, spin, t, ripples, tag="orb", bg=KEY, detail=1, status=None, level=0.0):
+def draw_orb(c, cx, cy, s, colour, pulse, spin, t, ripples, tag="orb", bg=KEY, detail=1, status=None, level=0.0,
+             layer="all"):
     """The animated orb: a holographic lens. s = size multiplier. detail=2 adds outer rings for the HUD.
     status / level (optional) make it react: audio bars while listening, a sweep while thinking,
-    pulse rings while speaking."""
+    pulse rings while speaking.
+
+    layer: "static" draws only the rings that don't move (draw them once, redraw when the colour changes),
+    "dynamic" only the moving parts (redraw every frame), "all" both. Splitting them keeps the window
+    responsive: an idle frame is ~20 shapes instead of ~150."""
+    static = layer in ("all", "static")
+    dynamic = layer in ("all", "dynamic")
+    ts = t if layer == "all" else 0.0   # the static layer doesn't turn
     see_through = bg == KEY
 
     def tone(frac):
@@ -54,7 +62,7 @@ def draw_orb(c, cx, cy, s, colour, pulse, spin, t, ripples, tag="orb", bg=KEY, d
         (that shows as black lines over your wallpaper), so it becomes a dimmer shade instead."""
         if see_through:
             return mix(colour, "#0a1c26", (1 - frac) * 0.55)
-        return mix(bg, colour, frac)
+        return tone(frac)
 
     def ring(r, frac, width=1):
         c.create_oval(cx - r, cy - r, cx + r, cy + r, outline=tone(frac), width=width, tags=tag)
@@ -68,44 +76,45 @@ def draw_orb(c, cx, cy, s, colour, pulse, spin, t, ripples, tag="orb", bg=KEY, d
         return cx + math.cos(a) * r, cy - math.sin(a) * r
 
     # listening ripples
-    for r0 in ripples:
+    for r0 in (ripples if dynamic else ()):
         age = (t - r0) / 1.2
         rr = (60 + age * 90 * (1.6 if detail > 1 else 1)) * s
         c.create_oval(cx - rr, cy - rr, cx + rr, cy + rr, outline=tone((1 - age) * 0.55),
                       width=1, tags=tag)
 
-    if detail > 1:
+    if detail > 1 and static:
         # extra outer rings for the big HUD
         r = 176 * s
         ring(r, 0.14)
         for k in range(4):
-            arc(r, (-t * 9) % 360 + k * 90, 26, 0.6, max(2, int(2 * s)))
+            arc(r, (-ts * 9) % 360 + k * 90, 26, 0.6, max(2, int(2 * s)))
         r = 192 * s
         for i in range(90):
             if i % 15 < 11:
-                x1, y1 = polar(r, -t * 3 + i * 4)
-                x2, y2 = polar(r + (7 if i % 15 == 0 else 3) * s, -t * 3 + i * 4)
+                x1, y1 = polar(r, -ts * 3 + i * 4)
+                x2, y2 = polar(r + (7 if i % 15 == 0 else 3) * s, -ts * 3 + i * 4)
                 c.create_line(x1, y1, x2, y2, fill=tone(0.3 if i % 15 == 0 else 0.16), tags=tag)
 
-    # outer tick ring, turning slowly
+    # outer tick ring
     r_out = 150 * s
-    rot = t * 4
-    for i in range(60):
+    rot = ts * 4
+    for i in range(60 if static else 0):
         long = i % 5 == 0
         x1, y1 = polar(r_out - (10 if long else 4) * s, rot + i * 6)
         x2, y2 = polar(r_out, rot + i * 6)
         c.create_line(x1, y1, x2, y2, fill=tone(0.6 if long else 0.22), width=2 if long else 1, tags=tag)
     # four fixed markers pointing in
-    for deg in (90, 0, 270, 180):
+    for deg in ((90, 0, 270, 180) if static else ()):
         tip = polar(r_out + 4 * s, deg)
         left = polar(r_out + 12 * s, deg + 2.4)
         right = polar(r_out + 12 * s, deg - 2.4)
         c.create_polygon(*tip, *left, *right, fill=tone(0.75), outline="", tags=tag)
 
-    ring(134 * s, 0.2)
+    if static:
+        ring(134 * s, 0.2)
 
     # thinking: a radar sweep with a fading tail
-    if status == "thinking":
+    if status == "thinking" and dynamic:
         head = (-t * 220) % 360
         for k in range(8):   # a fan of fading lines
             x1, y1 = polar(74 * s, head + k * 4)
@@ -115,18 +124,27 @@ def draw_orb(c, cx, cy, s, colour, pulse, spin, t, ripples, tag="orb", bg=KEY, d
 
     # segmented ring: becomes live audio bars while listening
     r = 120 * s
-    seg_rot = t * spin * 0.25
+    seg_rot = ts * spin * 0.25
     for i in range(48):
         deg = seg_rot + i * 7.5
         if status == "listening":
+            if not dynamic:
+                continue
             wave = 0.35 + 0.65 * abs(math.sin(i * 0.7 + t * 6) * math.sin(i * 0.23 + t * 2.1))
             length = (3 + min(1.0, level * 1.6) * 20 * wave) * s
             x1, y1 = polar(r - 4 * s, deg)
             x2, y2 = polar(r - 4 * s + length, deg)
             c.create_line(x1, y1, x2, y2, fill=tone(0.45 + 0.5 * wave), width=max(2, int(2 * s)),
                           tags=tag)
-        else:
+        elif static:
             arc(r, deg, 4.5, 0.38, max(2, int(3 * s)))
+
+    if not dynamic:
+        # dashed inner ring (fixed)
+        r = 70 * s
+        for i in range(24):
+            arc(r, i * 15, 7, 0.3, 1)
+        return
 
     # main arcs with glowing end caps
     r = 104 * s
@@ -142,10 +160,10 @@ def draw_orb(c, cx, cy, s, colour, pulse, spin, t, ripples, tag="orb", bg=KEY, d
     for k in range(2):
         arc(r, -base * 1.4 + k * 180, 110, 0.5, max(1, int(1.5 * s)))
 
-    # dashed inner ring
-    r = 70 * s
-    for i in range(24):
-        arc(r, -t * 12 + i * 15, 7, 0.3, 1)
+    if static:   # "all": the dashed inner ring, turning
+        r = 70 * s
+        for i in range(24):
+            arc(r, -t * 12 + i * 15, 7, 0.3, 1)
 
     # speaking: soft rings pushing outwards from the core
     if status == "speaking":
@@ -175,6 +193,38 @@ def draw_orb(c, cx, cy, s, colour, pulse, spin, t, ripples, tag="orb", bg=KEY, d
                      outline=mix(colour, "#ffffff", 0.55), width=max(1, int(2 * s)), tags=tag)
     dot = (5 + pulse * 0.15) * s
     c.create_oval(cx - dot, cy - dot, cx + dot, cy + dot, fill=mix(colour, "#ffffff", 0.8), outline="", tags=tag)
+
+
+class OrbPainter:
+    """Draws the orb cheaply: the fixed rings are drawn once (and again only when the look changes),
+    and each frame only the moving parts are deleted and redrawn. Also says how long to wait before the
+    next frame - fast while something is happening, slower when idle."""
+
+    def __init__(self, canvas, tag="orb", detail=1, bg=KEY):
+        self.c, self.tag, self.detail, self.bg = canvas, tag, detail, bg
+        self._key = None
+
+    def clear(self):
+        self.c.delete(self.tag)
+        self.c.delete(self.tag + "_s")
+        self._key = None
+
+    def draw(self, cx, cy, s, status, colour, pulse, spin, t, ripples, level=0.0):
+        c = self.c
+        key = (round(cx), round(cy), round(s, 3), status, colour)
+        if key != self._key:
+            c.delete(self.tag + "_s")
+            draw_orb(c, cx, cy, s, colour, pulse, spin, t, ripples, tag=(self.tag + "_s", self.tag + "_all"),
+                     bg=self.bg, detail=self.detail, status=status, level=level, layer="static")
+            self._key = key
+        c.delete(self.tag)
+        draw_orb(c, cx, cy, s, colour, pulse, spin, t, ripples, tag=(self.tag, self.tag + "_all"),
+                 bg=self.bg, detail=self.detail, status=status, level=level, layer="dynamic")
+
+    @staticmethod
+    def frame_ms(status):
+        """~30 fps while listening/speaking/thinking, ~15 fps when just sitting there."""
+        return 33 if status in ("listening", "speaking", "thinking", "starting") else 66
 
 
 def bracket_panel(c, x1, y1, x2, y2, accent, panel, u, title=None, title_font=None, tag="static"):

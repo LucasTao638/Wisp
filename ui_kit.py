@@ -25,6 +25,13 @@ VOICES = [
     ("en-GB-SoniaNeural", "Sonia - British female"),
     ("en-AU-WilliamNeural", "William - Australian male"),
     ("en-AU-NatashaNeural", "Natasha - Australian female"),
+    ("en-US-AndrewMultilingualNeural", "Andrew - American male, most natural"),
+    ("en-US-AvaMultilingualNeural", "Ava - American female, most natural"),
+    ("en-US-BrianMultilingualNeural", "Brian - American male, casual"),
+]
+# older voices, still offered in Settings
+VOICES_MORE = [
+    ("en-US-EmmaMultilingualNeural", "Emma - American female, natural"),
     ("en-US-GuyNeural", "Guy - American male"),
     ("en-US-AriaNeural", "Aria - American female"),
 ]

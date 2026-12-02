@@ -5,6 +5,7 @@
 Talk to it (or type), and Wisp searches the web properly, opens and controls apps, runs long jobs in the background while you keep working, sets timers, runs your own routines, and lets you control your PC from your phone. Its brain is Claude, by Anthropic.
 
 - 🎙️ **Hands-free**: say a wake phrase (e.g. "Hey Jarvis") or hold a key. It answers out loud with a natural voice, and keeps listening when it asks you a question.
+- 🗣️ **Any voice you like**: free Microsoft voices built in, or bring a [Fish Audio](https://fish.audio) key to use any voice from their library or your own cloned one.
 - 🖥️ **Does things, not just talks**: opens apps, clicks and types in them, manages files, runs commands (Windows-MCP on Windows, AppleScript on Mac).
 - 🔎 **Real research**: reads actual web pages, checks dates, keeps digging until it has the answer.
 - ⏳ **Background jobs**: "in the background, compare the best budget laptops", and keep gaming. You get a notification when it's done. Background jobs can't touch your mouse or keyboard.
@@ -21,22 +22,19 @@ Talk to it (or type), and Wisp searches the web properly, opens and controls app
 **You need:** Windows 10/11 or macOS 12+, an internet connection, and an Anthropic account to pay for Claude ([get an API key](https://console.anthropic.com/settings/keys)). A microphone is optional. **You don't need to install Python, Git or anything else first**: the installer gets everything, and it doesn't need admin rights.
 
 ### Windows 10 / 11
-Open **PowerShell** (press the Windows key, type *PowerShell*, press Enter), paste this and press Enter:
+1. Download **`wisp-v…-windows.zip`** from [Releases](../../releases) and unzip it (right-click > **Extract All**).
+2. Double-click **`setup.bat`**. If Windows says *"Windows protected your PC"*, click **More info > Run anyway** (Wisp is free and isn't code-signed).
+3. Press **Enter** to install to the suggested folder (or type **C** to choose your own).
 
-```
-irm https://raw.githubusercontent.com/LucasTao638/Wisp/main/install.ps1 | iex
-```
-
-Then press **Enter** to install to the suggested folder (or type **C** to choose your own).
+Or, in **PowerShell**: `irm https://raw.githubusercontent.com/LucasTao638/Wisp/main/install.ps1 | iex`
 
 ### macOS 12 or newer (beta)
-Open **Terminal** (press Cmd+Space, type *Terminal*, press Enter), paste this and press Enter:
+1. Download **`wisp-v…-mac.zip`** from [Releases](../../releases) and double-click it to unzip.
+2. Double-click **`Install Wisp.command`**. If macOS blocks it, right-click it > **Open** > **Open**.
+3. Press **Enter** to install to the suggested folder (or type **C** to choose your own).
 
-```
-curl -fsSL https://raw.githubusercontent.com/LucasTao638/Wisp/main/install.sh | bash
-```
+Or, in **Terminal**: `curl -fsSL https://raw.githubusercontent.com/LucasTao638/Wisp/main/install.sh | bash`
 
-Then press **Enter** to install to the suggested folder (or type **C** to choose your own).
 Wisp appears in your **Applications** folder (the one in your home folder). macOS asks to allow the **Microphone**, **Accessibility / Input Monitoring** (for the talk key) and **Automation** (when Wisp controls an app): allow them. Missed one? The setup screen has buttons that open each setting.
 
 ### What the installer does for you
@@ -48,38 +46,8 @@ Wisp appears in your **Applications** folder (the one in your home folder). macO
 **Connecting Claude takes no typing:** the setup screen's **Connect Claude** page gives you two options with step-by-step instructions: paste an API key, or sign in through Claude Code's own window. It checks Claude Code is installed (if not: **Install it for me**) and tests the connection for you. You can change this later in **Settings > Claude**.
 
 ### Your phone
-The phone app is a web app, so there's nothing to download from an app store. Set it up once:
-1. On your computer, right-click the Wisp orb > **Phone**.
-2. On your phone, open the camera and **scan the QR code**. It opens Wisp's phone app in your browser. To use it away from home, turn on **Use away from home** first (it uses a secure Cloudflare link, no router setup).
-3. **Add it to your home screen** so it opens like a real app:
-   - **iPhone:** open the link in **Safari**, tap the **Share** button, then **Add to Home Screen**.
-   - **Android:** open the link in **Chrome**, tap the **menu (three dots)**, then **Install app** or **Add to Home screen**.
-4. Open Wisp from your home screen. Hold the mic button to talk, or type. You can also watch and control the computer's screen, use media keys, timers and routines.
+Right-click the orb > **Phone** and scan the QR code. The phone app works on your Wi-Fi and, with **Use away from home** on, anywhere (through a secure Cloudflare link - no router setup). Talk or type to Wisp, watch and control the computer's screen, and use media keys, timers and routines. Wisp can also send notifications to any phone (free ntfy app) and fully control an **Android** phone (Wireless debugging). iPhones don't allow other apps to control them.
 
-Wisp can also send notifications to any phone (install the free **ntfy** app, tap **+** and subscribe to the name shown in Wisp > Phone) and fully control an **Android** phone through Wireless debugging. iPhones don't allow other apps to control them.
-#### Letting Wisp control your Android phone (optional)
-Wisp talks to your phone over **Wireless debugging**, so there's nothing to install on the phone. You turn on Developer options once, then pair. Menus differ a little between phones and software versions, so if something isn't where it says, search **Settings** for "build number" (or "OS version"), then for "wireless debugging".
-
-| Phone | 1. Turn on Developer options (tap 7 times) | 2. Find Wireless debugging |
-|---|---|---|
-| Xiaomi / Redmi / POCO | Settings > My device (or About phone) > All specs > **OS version** / MIUI version | Settings > Additional settings > Developer options > Wireless debugging |
-| Samsung | Settings > About phone > Software information > **Build number** | Settings > Developer options (at the bottom) > Wireless debugging |
-| Google Pixel | Settings > About phone > **Build number** | Settings > System > Developer options > Wireless debugging |
-| OnePlus | Settings > About device > Version > **Build number** | Settings > System (or Additional settings) > Developer options > Wireless debugging |
-| OPPO / Realme | Settings > About device (or About phone) > Version > **Build number** | Settings > Additional settings (or System settings) > Developer options > Wireless debugging |
-| Vivo / iQOO | Settings > System management (or More settings) > About phone > **Software version** | Settings > System management > Developer options > Wireless debugging |
-| Motorola | Settings > About phone > **Build number** | Settings > System > Developer options > Wireless debugging |
-| Nothing | Settings > About phone > **Build number** | Settings > System > Developer options > Wireless debugging |
-| Huawei / Honor | Settings > About phone > **Build number** | Settings > System & updates > Developer options > Wireless debugging (not on every model) |
-| Sony | Settings > About phone > **Build number** | Settings > System > Developer options > Wireless debugging |
-| iPhone | Not possible: Apple doesn't allow other apps to control an iPhone (notifications and the phone app still work) | - |
-
-For all of them, once Wireless debugging is on:
-1. Make sure the phone is on the **same Wi-Fi** as your computer.
-2. Tap the words **"Wireless debugging"** (not just the switch), then **"Pair device with pairing code"**.
-3. Type the **IP address & port** and the **6-digit code** it shows into Wisp's Android setup window (Wisp > Phone), then click **Pair and connect**.
-
-**Xiaomi / Redmi tip:** these phones sometimes need one extra switch for tapping and typing to work. In Developer options, also turn on **"USB debugging (Security settings)"**. It may ask you to sign in to a Mi account.
 ### Uninstalling
 **Settings > System > Uninstall Wisp**. On Windows you can also use **Settings > Apps**. It asks whether to keep your settings and memory.
 
@@ -122,7 +90,7 @@ Wisp works in Simplified Chinese: you speak Chinese, it answers and speaks in Ch
 ## Privacy
 
 - Everything runs on your PC. Your voice is turned into text **on your PC**; the wake phrase is detected **on your PC**.
-- What you ask is sent to **Anthropic** (that's how Claude answers). Replies are read aloud with Microsoft's online neural voices (just the text being spoken is sent), falling back to the built-in Windows voice offline.
+- What you ask is sent to **Anthropic** (that's how Claude answers). Replies are read aloud with Microsoft's online neural voices (just the text being spoken is sent), falling back to the built-in Windows voice offline. If you choose Fish Audio for custom voices, the text being spoken goes to Fish Audio instead, using your own key.
 - Your API key is stored **encrypted**: Windows' own protection (DPAPI) or the macOS Keychain.
 - **Anonymous usage stats are on by default** to help improve Wisp: a random ID, the version, that it was used today, and which *kinds* of features were used. Never what you say, files, screenshots or your location. Turn it off any time in **Settings**. Full details: [PRIVACY.md](PRIVACY.md).
 

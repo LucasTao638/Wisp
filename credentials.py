@@ -1,4 +1,4 @@
-"""Stores your Anthropic API key encrypted: Windows' own protection (DPAPI), or the macOS Keychain.
+"""Stores your API keys (Anthropic, and Fish Audio if you use it) encrypted: Windows' own protection (DPAPI), or the macOS Keychain.
 
 Windows: saved in secrets.bin, which only YOUR Windows account on THIS PC can decrypt.
 Mac: saved in your login Keychain (as "Wisp - Anthropic API key").
@@ -35,8 +35,10 @@ def _dpapi(data, encrypt):
 
 
 KEYCHAIN_SERVICE = "Wisp - Anthropic API key"
-FISH_FILE = ROOT / "secrets_fish.bin"
-FISH_SERVICE = "Wisp - Fish Audio API key"
+
+# other keys Wisp can keep the same way: name -> (file on Windows, Keychain entry on a Mac)
+SECRETS = {"anthropic": (FILE, KEYCHAIN_SERVICE),
+           "fish": (ROOT / "secrets-fish.bin", "Wisp - Fish Audio API key")}
 
 
 def _keychain(*args, input_text=None):
@@ -44,36 +46,37 @@ def _keychain(*args, input_text=None):
     return subprocess.run(["security", *args], capture_output=True, text=True, input=input_text, timeout=15)
 
 
-def save_api_key(key, _file=None, _service=None):
-    _file, _service = _file or FILE, _service or KEYCHAIN_SERVICE
+def save_secret(name, key):
+    """Save (or with an empty key, remove) one of Wisp's keys, encrypted."""
+    file, service = SECRETS[name]
     key = (key or "").strip()
     if sys.platform == "darwin":
-        _keychain("delete-generic-password", "-s", _service)
+        _keychain("delete-generic-password", "-s", service)
         if key:
-            r = _keychain("add-generic-password", "-s", _service, "-a", "wisp", "-w", key, "-U")
+            r = _keychain("add-generic-password", "-s", service, "-a", "wisp", "-w", key, "-U")
             if r.returncode != 0:
                 raise OSError(r.stderr.strip() or "Couldn't save to the Keychain")
         return
     if not key:
-        _file.unlink(missing_ok=True)
+        file.unlink(missing_ok=True)
         return
     data = key.encode()
     if sys.platform == "win32":
-        _file.write_bytes(b"DPAPI" + _dpapi(data, True))
+        file.write_bytes(b"DPAPI" + _dpapi(data, True))
     else:  # only used when testing on other systems
-        _file.write_bytes(b"PLAIN" + data)
+        file.write_bytes(b"PLAIN" + data)
 
 
-def load_api_key(_file=None, _service=None):
-    _file, _service = _file or FILE, _service or KEYCHAIN_SERVICE
+def load_secret(name):
+    file, service = SECRETS[name]
     if sys.platform == "darwin":
         try:
-            r = _keychain("find-generic-password", "-s", _service, "-w")
+            r = _keychain("find-generic-password", "-s", service, "-w")
             return r.stdout.strip() or None if r.returncode == 0 else None
         except Exception:
             return None
     try:
-        raw = _file.read_bytes()
+        raw = file.read_bytes()
     except OSError:
         return None
     try:
@@ -84,6 +87,14 @@ def load_api_key(_file=None, _service=None):
     except (OSError, UnicodeDecodeError):
         return None
     return None
+
+
+def save_api_key(key):
+    save_secret("anthropic", key)
+
+
+def load_api_key():
+    return load_secret("anthropic")
 
 
 def has_api_key():
@@ -112,17 +123,3 @@ def check_api_key(key):
         return False, f"Anthropic replied with an error ({e.code}). Try again in a moment."
     except (urllib.error.URLError, TimeoutError, OSError):
         return False, "Couldn't reach Anthropic. Check your internet connection."
-
-
-# ---------- Fish Audio (optional custom voices) ----------
-def save_fish_key(key):
-    save_api_key(key, FISH_FILE, FISH_SERVICE)
-
-
-def load_fish_key():
-    return load_api_key(FISH_FILE, FISH_SERVICE)
-
-
-def fish_masked():
-    key = load_fish_key()
-    return f"{key[:4]}…{key[-4:]}" if key and len(key) > 12 else ("set" if key else "not set")

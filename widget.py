@@ -171,6 +171,7 @@ class TalkWidget:
             return
         c, s, f = self.c, self.s, self.f
         c.delete("all")
+        self._drawn_ready = False
         W = int(self.WIDTH * s)
         pad = 18 * s
         inner = W - 2 * pad
@@ -281,16 +282,16 @@ class TalkWidget:
         if self.state == "listening":
             self._level += (self.app.assistant.mic_level - self._level) * 0.35
             amp = (3 + min(1.0, self._level * 1.8) * 12) * s
-            for k, (alpha, phase, scale) in enumerate(((0.25, 1.7, 0.6), (0.5, 0.9, 0.85), (1.0, 0.0, 1.0))):
+            for k, (alpha, phase, scale) in enumerate(((0.35, 1.3, 0.7), (1.0, 0.0, 1.0))):
                 pts = []
-                n = 48
+                n = 28
                 for i in range(n + 1):
                     px = x1 + (x2 - x1) * i / n
                     env = math.sin(math.pi * i / n)   # fade out at both ends
                     py = mid + math.sin(i * 0.55 + now * 7 + phase) * amp * scale * env \
                         * (0.6 + 0.4 * math.sin(i * 0.17 + now * 3))
                     pts += [px, py]
-                c.create_line(*pts, fill=holo.mix(holo.PANEL, colour, alpha), width=2 if k == 2 else 1,
+                c.create_line(*pts, fill=holo.mix(holo.PANEL, colour, alpha), width=2 if k == 1 else 1,
                               smooth=True, tags="dyn")
         elif self.state == "thinking":
             segs, gap = 24, 3 * s
@@ -303,7 +304,7 @@ class TalkWidget:
                 c.create_polygon(holo.chamfer(sx, mid - 4 * s, sx + sw, mid + 4 * s, 2 * s, "tr bl"),
                                  fill=holo.mix(holo.PANEL, colour, strength), outline="", tags="dyn")
         else:  # speaking: equaliser bars
-            bars = 32
+            bars = 24
             bw = (x2 - x1) / bars
             for i in range(bars):
                 h = (2 + abs(math.sin(i * 0.9 + now * 9) * math.sin(i * 0.3 + now * 2.3)) * 12) * s
@@ -314,8 +315,19 @@ class TalkWidget:
     def _tick(self):
         if self.win is None:
             return
+        try:
+            visible = self.win.winfo_viewable()
+        except tk.TclError:
+            return
+        if not visible:
+            self.win.after(250, self._tick)      # hidden: nothing to draw
+            return
+        if self.state == "ready" and getattr(self, "_drawn_ready", False):
+            self.win.after(200, self._tick)      # nothing moves while it's just sitting there
+            return
         self._draw_dynamic()
-        self.win.after(40 if self.state != "ready" else 100, self._tick)
+        self._drawn_ready = self.state == "ready"
+        self.win.after(50, self._tick)
 
     # ---------- events from Wisp ----------
     def on_event(self, kind, text):

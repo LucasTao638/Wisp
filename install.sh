@@ -112,7 +112,7 @@ done
 if [ ! -f "$REQS" ]; then
   warn "(requirements.txt wasn't in the download - using the built-in package list)"
   REQS="$(mktemp)"
-  printf '%s\n' faster-whisper sounddevice numpy edge-tts pillow openwakeword pynput > "$REQS"
+  printf '%s\n' faster-whisper av sounddevice numpy edge-tts pillow openwakeword pynput qrcode > "$REQS"
 fi
 uv pip install --quiet --python "$VENV/bin/python" -r "$REQS"
 "$VENV/bin/python" -c "import tkinter" 2>/dev/null || fail "Python's window toolkit (tkinter) is missing."
@@ -158,7 +158,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>com.wisp.assistant</string>
   <key>CFBundleExecutable</key><string>Wisp</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>${WISP_VERSION:-0.1.3}</string>
+  <key>CFBundleShortVersionString</key><string>${WISP_VERSION:-0.2.2}</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSMicrophoneUsageDescription</key><string>Wisp listens when you hold the talk key or say the wake phrase.</string>
   <key>NSAppleEventsUsageDescription</key><string>Wisp controls apps when you ask it to.</string>

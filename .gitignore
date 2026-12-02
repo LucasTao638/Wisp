@@ -1,8 +1,7 @@
 # ---- Your personal data: never commit these ----
 config.json
 secrets.bin
-secrets_fish.bin
-wisp-crash.log
+secrets-fish.bin
 telemetry.json
 state.json
 timers.json

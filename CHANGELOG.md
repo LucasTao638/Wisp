@@ -1,28 +1,33 @@
 # Changelog
 
-## 0.2.1
-**Fixes: freezing, slowness and "not responding"**
-- The orb now redraws quickly only while it's actually doing something (listening, thinking, speaking). Idle it draws far less, and while hidden it barely draws at all. The side panel does the same.
-- Pressing Stop (or starting a new chat) no longer freezes the window: shutting down Claude Code now happens in the background.
-- Speech-to-text leaves a couple of CPU cores free, so the rest of the PC stays smooth while it listens.
-- The phone-address lookup can no longer hang the app on a slow network.
-- If Wisp ever freezes, `wisp.log` now records the exact line it was stuck on; if Python itself crashes, the details go to `wisp-crash.log`. These stay on your computer.
-- Fixed a latent drawing bug that could crash the orb on a non-transparent background.
+## 0.2.2
+- Wisp starts talking much sooner:
+  - It speaks Claude's reply sentence by sentence as it's written, instead of waiting for the whole spoken line
+  - The voice plays while it's still downloading (streamed), instead of waiting for each clip to finish
+- Sounds more like one person talking: the dead air at the start and end of every clip is trimmed and replaced with short, natural pauses (a little shorter at commas, a little longer between sentences); no more gaps between sentences
+- Text is tidied for the ear before it's spoken ("e.g." becomes "for example", no reading out links, symbols or emoji)
+- New, much more natural Microsoft voices: Andrew, Ava and Brian (plus Emma in Settings). Try them in Settings > Voice; "Natural" voice style sounds the most human
+- Claude now writes its spoken line with a more natural rhythm and puts the answer first, so you hear it sooner
+- Fish Audio voices stream too
+- Settings > Voice > "Start talking sooner" (on by default) - turn off to go back to whole clips if speech ever stutters. If streaming can't run on a computer, Wisp falls back to the old way automatically
 
-**New: Fish Audio custom voices**
-- Settings → Voice → Voice engine → *Fish Audio (custom voices)*. Add your own Fish Audio API key (stored encrypted, like the Claude key), paste a voice ID or fish.audio link, pick a model, and press *Test*, which tells you in plain words what's wrong (bad key, no credit, wrong voice ID, no internet).
-- Your speaking-speed setting applies to Fish voices. The Composed AI effect is an optional switch.
-- If Fish Audio fails, Wisp falls back to the Microsoft voice automatically.
+## 0.1.7
+- Fixed freezing, "Python is not responding" and slowness:
+  - The orb and full-screen HUD now redraw only their moving parts (about 20 shapes a frame instead of 150+) and drop to a lower frame rate when nothing is happening; nothing is drawn at all while the orb is hidden
+  - The side widget's animation is lighter and stops while Wisp is idle or hidden
+  - Pressing Stop (or interrupting) no longer freezes the window while Claude Code is shut down in the background
+  - On a Mac, the HUD's CPU/memory/battery readings no longer pause the window
+  - Speech-to-text leaves a couple of CPU cores free so the rest of the computer stays smooth
+  - The Phone window opens instantly on networks where looking up the computer's address was slow
+- Smarter conversation mode: after a reply Wisp still keeps listening, but no longer answers when you're talking to someone else:
+  - Speech that's much quieter than you normally are at the mic (turned away, across the room) is ignored
+  - Claude decides whether what it heard was actually said to Wisp; if it was meant for someone else, Wisp stays silent and stops listening. Real follow-ups aren't any slower
+  - Settings > Listening > "Ignore talk that isn't for Wisp" (on by default). Wisp also listens for an answer after questions in Chinese
+- If the window ever does freeze for more than 3 seconds, wisp.log now records exactly where it was stuck, and hard crashes are written to wisp-crash.log - send these if it happens
+- Custom voices with Fish Audio: Settings > Voice > Voice engine > Fish Audio. Add your Fish Audio API key (stored encrypted, like your Anthropic key), paste any voice's ID or fish.audio link - including your own cloned voice - and press Test. Uses your "Speaking speed"; optional Wisp AI effect on top. If Fish Audio fails (no credit, no internet) Wisp switches to the free Microsoft voice for 10 minutes instead of going silent
+- wisp.log is rotated when it gets big
 
-## 0.2.0
-- A whole new look: a holographic design across every window - near-black glass, thin glowing lines, cut corners and corner brackets
-  - The orb is now a precise holographic lens instead of a glowing blob: live audio bars while you talk, a radar sweep while it thinks, pulse rings while it speaks. Its faint parts stay visible on any wallpaper
-  - The side widget shows a live waveform while listening, a scanning bar while thinking and an equaliser while speaking, with a Stop button
-  - Settings has a sidebar with one section at a time instead of one long list
-  - New setup screens with a segmented progress bar, and a restyled full-screen HUD and right-click menu
-- New "Composed AI" voice style: a little deeper and slower, with a subtle synthetic edge and a sense of space (Settings > Voice > Voice style; "Natural" turns it off)
-- Choose Wisp's personality: "Composed butler" (calm, polite, dry wit) or "Friendly" (casual) - in setup and Settings > You
-- Dark title bars on Windows; fixed the Save button in Settings so "Restart now" works
+## 0.1.6
 - Faster replies: a clearly finished sentence ("What's the weather tomorrow?") is answered after a short pause instead of the full one; Wisp starts speaking a long reply sooner; quicker speech-to-text. wisp.log now has a timing line for each spoken request
 - Much less "On it": Wisp only says something like "Give me a moment" when a task is clearly long, at most every few minutes and never mid-conversation; Claude no longer starts replies with filler
 - New phone app (holographic, installable on your home screen):
@@ -35,8 +40,14 @@
 - Fixed: on PCs with Wisp's private Python (0.1.3+), Claude's timer/reminder commands could fail to find Python
 
 ## 0.1.4
-- Anonymous usage stats and feedback are now switched on for real, so problems and ideas people send actually reach the developer (still optional: turn it off any time in Settings, see PRIVACY.md)
-- Uninstaller, Mac permission buttons and installer fixes from 0.1.3 are included
+- A whole new look: a holographic design across every window - near-black glass, thin glowing lines, cut corners and corner brackets
+  - The orb is now a precise holographic lens instead of a glowing blob: live audio bars while you talk, a radar sweep while it thinks, pulse rings while it speaks. Its faint parts stay visible on any wallpaper
+  - The side widget shows a live waveform while listening, a scanning bar while thinking and an equaliser while speaking, with a Stop button
+  - Settings has a sidebar with one section at a time instead of one long list
+  - New setup screens with a segmented progress bar, and a restyled full-screen HUD and right-click menu
+- New "Composed AI" voice style: a little deeper and slower, with a subtle synthetic edge and a sense of space (Settings > Voice > Voice style; "Natural" turns it off)
+- Choose Wisp's personality: "Composed butler" (calm, polite, dry wit) or "Friendly" (casual) - in setup and Settings > You
+- Dark title bars on Windows; fixed the Save button in Settings so "Restart now" works
 
 ## 0.1.3
 - Conversation mode: after each reply Wisp keeps listening for a few seconds, so you can just carry on talking - no "Hey Jarvis" every time. Say "thanks, that's all" (“谢谢，没事了”) or stay quiet to finish. Background noise and coughs don't count

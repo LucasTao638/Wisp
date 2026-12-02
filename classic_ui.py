@@ -79,6 +79,8 @@ class WispApp:
         self.jobs_window = None
 
         self.root = root = tk.Tk()
+        import freeze_watch
+        freeze_watch.start(root)   # logs where the window got stuck, if it ever freezes
         root.title("Wisp")
         root.configure(bg=BG)
         root.minsize(360, 420)

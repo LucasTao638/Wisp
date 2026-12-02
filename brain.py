@@ -249,16 +249,25 @@ def _summarise_tool_input(tool_input):
 _SAY_LINE = re.compile(r"^[\s*_>]*SAY[:\uff1a][\s*_]*(.+?)[\s*_]*$", re.IGNORECASE)  # SAY: or SAY\uff1a
 
 
+_SAY_START = re.compile(r"^[\s*_>]*SAY[:\uff1a][\s*_]*", re.IGNORECASE)
+
+
 class _SayWatcher:
-    """Spots a 'SAY:' line while the reply is still streaming in, so it can be spoken straight away."""
+    """Spots a 'SAY:' line while the reply is still streaming in, so it can be spoken straight away.
+    Sends "say_part" for each sentence of the spoken line as soon as it's written (so Wisp starts talking
+    before Claude has finished the line), then "say" with the whole line."""
 
     def __init__(self, on_event):
         self.on_event, self.buffer, self.spoken = on_event, "", set()
+        self._sent = 0          # characters of the current spoken line already sent as parts
+        self._parts = False
 
     def reset(self):
         self.buffer = ""
+        self._sent = 0
 
     def feed(self, text, final=False):
+        from speech_stream import split_ready
         self.buffer += text
         lines = self.buffer.split("\n")
         complete = lines if final else lines[:-1]  # the last line may still be growing
@@ -266,7 +275,25 @@ class _SayWatcher:
             m = _SAY_LINE.match(line)
             if m and m.group(1) not in self.spoken:
                 self.spoken.add(m.group(1))
+                if self._parts and self._sent >= 0:
+                    rest = m.group(1)[self._sent:].strip()
+                    if rest:
+                        self.on_event("say_part", rest)
+                    self._sent = -1    # this line's done
                 self.on_event("say", m.group(1))
+        if final or len(self.spoken):
+            return
+        # the spoken line is still being written: send its finished sentences now
+        growing = lines[-1]
+        start = _SAY_START.match(growing)
+        if not start or self._sent < 0:
+            return
+        body = growing[start.end():]
+        pieces, _rest = split_ready(body[self._sent:], first=self._sent == 0)
+        for piece in pieces:
+            self._parts = True
+            self.on_event("say_part", piece)
+            self._sent = body.index(piece, self._sent) + len(piece)
 
 
 def _read_turn(proc, result, on_event):
@@ -357,19 +384,16 @@ class LiveSession:
         result["error"] = result["error"] or err[-500:] or "Claude Code stopped."
         return result
 
-    def stop(self, background=False):
-        """End Claude Code. background=True hands the (sometimes slow) process-tree kill to another thread,
-        so the window doesn't freeze; the process is detached first, so a new request can't be hit by it."""
+    def stop(self):
+        """End the running Claude Code. Returns straight away: ending a process tree can take a few
+        seconds on Windows, and this is often called from the window thread (the Stop button)."""
         proc, self.proc = self.proc, None
         if proc and proc.poll() is None:
-            if background:
-                threading.Thread(target=kill_tree, args=(proc,), daemon=True, name="stop-claude").start()
-            else:
-                kill_tree(proc)
+            threading.Thread(target=kill_tree, args=(proc,), daemon=True, name="wisp-kill").start()
 
     def reset(self):
         """Forget the conversation and start fresh."""
-        self.stop(background=True)
+        self.stop()
         self.session_id = None
 
 

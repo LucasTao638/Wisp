@@ -8,6 +8,7 @@ It gets out of the way automatically when Claude needs to click around in your a
 """
 import math
 import sys
+import threading
 import time
 import tkinter as tk
 from tkinter import font as tkfont
@@ -19,7 +20,7 @@ tr = t  # same function; for places where t means the time
 import focus
 import timers
 from context import hide_from_screenshots
-from hud_draw import KEY, bracket_panel, draw_orb, gauge, make_see_through, mix, orb_state, pick_fonts
+from hud_draw import KEY, OrbPainter, bracket_panel, draw_orb, gauge, make_see_through, mix, orb_state, pick_fonts
 
 PANEL = "#070b10"
 TEXT = "#dfe7ef"
@@ -39,9 +40,22 @@ class SystemStats:
         _mac_stats(self)
 
     def update(self):
-        if time.time() - getattr(self, "_at", 0) < 2:
+        """Cheap to call from the window thread: the readings are taken on a background thread
+        (on a Mac they run small commands that can take a moment)."""
+        if time.time() - getattr(self, "_at", 0) < 2 or getattr(self, "_busy", False):
             return
-        self._at = time.time()
+        self._at, self._busy = time.time(), True
+
+        def work():
+            try:
+                self._read()
+            except Exception:
+                pass
+            finally:
+                self._busy = False
+        threading.Thread(target=work, daemon=True, name="wisp-stats").start()
+
+    def _read(self):
         if sys.platform == "darwin":
             self._update_mac()
             return
@@ -316,21 +330,24 @@ class FullHud:
             return
         t = time.time()
         c, u, A, app = self.c, self.u, self.accent, self.app
-        c.delete("orb")
+        if getattr(self, "_painter_canvas", None) is not c:
+            self._painter_canvas, self.painter = c, OrbPainter(c, tag="orb", detail=2)
         status, colour, pulse, spin = orb_state(app, t)
-        draw_orb(c, self.cx, self.cy, self.orb_s, colour, pulse, spin, t, app.ripples, tag="orb", detail=2,
-                 status=status, level=app.level)
-
+        self.painter.draw(self.cx, self.cy, self.orb_s, status, colour, pulse, spin, t, app.ripples, level=app.level)
 
         word = tr(f"status_{status}") if status in ("starting", "ready", "listening", "thinking", "speaking") else tr("status_ready")
         if status in ("thinking", "starting"):
             word += "." * (int(t * 2.5) % 4)
-        c.itemconfig(self.status_id, text="   ".join(word), fill=colour)
-        c.itemconfig(self.step_id, text=app.step[:110])
         from classic_ui import clean_markdown
         caption = clean_markdown(app.caption)
-        c.itemconfig(self.caption_id, text=caption if len(caption) < 320 else caption[:317] + "…")
+        texts = ("   ".join(word), colour, app.step[:110], caption if len(caption) < 320 else caption[:317] + "…")
+        if texts != getattr(self, "_last_texts", None) or getattr(self, "_texts_canvas", None) is not c:
+            self._last_texts, self._texts_canvas = texts, c
+            c.itemconfig(self.status_id, text=texts[0], fill=texts[1])
+            c.itemconfig(self.step_id, text=texts[2])
+            c.itemconfig(self.caption_id, text=texts[3])
         c.tag_lower("orb")
+        c.tag_lower("orb_s")
 
         if not hasattr(self, "_panels_at") or t - self._panels_at > 0.25:
             self._panels_at = t
@@ -345,7 +362,7 @@ class FullHud:
             return
         if not quiet:
             self.last_activity = t
-        self.hud.after(40, self._tick)
+        self.hud.after(OrbPainter.frame_ms(status), self._tick)
 
     def _draw_panels(self, t):
         c, u, A = self.c, self.u, self.accent

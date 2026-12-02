@@ -15,6 +15,7 @@
   "talk_view": "widget",
   "personality": "butler",
   "voice_style": "ai",
+  "stream_voice": true,
   "widget_hide_seconds": 8,
   "full_hud": true,
   "hud_key": "ctrl+shift+j",
@@ -28,9 +29,6 @@
   "speak_replies": true,
   "voice_engine": "edge",
   "edge_voice": "en-GB-RyanNeural",
-  "fish_voice_id": "",
-  "fish_model": "s2-pro",
-  "fish_ai_effect": false,
   "edge_rate": "+8%",
   "edge_pitch": "-4Hz",
   "windows_voice": "",
@@ -53,6 +51,8 @@
   "talking_interrupts": true,
   "conversation_mode": true,
   "conversation_seconds": 8,
+  "follow_up_check": true,
+  "follow_up_loudness": 0.45,
   "headphones_mode": false,
   "long_task_ack": true,
   "quick_finish": true,
@@ -60,5 +60,8 @@
   "long_task_ack_after": 6,
   "share_usage_stats": true,
   "setup_done": false,
-  "follow_up_listening": true
+  "follow_up_listening": true,
+  "fish_voice_id": "",
+  "fish_model": "s2.1-pro",
+  "fish_ai_effect": false
 }

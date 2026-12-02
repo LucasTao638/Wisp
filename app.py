@@ -11,8 +11,14 @@ app_info.ensure_files()
 
 # The app runs without a console window, so there's nowhere for messages to go - and some packages
 # (e.g. download progress bars) crash when they try to print. Send everything to a log file instead.
+LOG = ROOT / "wisp.log"
+try:   # keep the log from growing forever
+    if LOG.stat().st_size > 2_000_000:
+        LOG.replace(ROOT / "wisp.old.log")
+except OSError:
+    pass
 if sys.stdout is None or sys.stderr is None:
-    log = open(ROOT / "wisp.log", "a", encoding="utf-8", buffering=1)
+    log = open(LOG, "a", encoding="utf-8", buffering=1)
     sys.stdout = sys.stdout or log
     sys.stderr = sys.stderr or log
     print("\n===== Wisp started =====")
@@ -31,9 +37,14 @@ sys.excepthook = lambda t, e, tb: _log_crash("main", t, e, tb)
 threading.excepthook = lambda a: _log_crash(f"thread {a.thread.name if a.thread else ''}", a.exc_type, a.exc_value,
                                             a.exc_traceback)
 
-import watchdog  # noqa: E402
-
-watchdog.start()
+# Hard crashes (Python itself going down, e.g. inside a sound or speech library) skip the hooks above.
+# faulthandler still writes every thread's stack to wisp-crash.log when that happens.
+import faulthandler  # noqa: E402
+try:
+    _crash_file = open(ROOT / "wisp-crash.log", "a", encoding="utf-8")
+    faulthandler.enable(file=_crash_file, all_threads=True)
+except OSError:
+    pass
 
 cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 

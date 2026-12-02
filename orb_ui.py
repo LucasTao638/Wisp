@@ -18,7 +18,6 @@ import autostart
 import background
 import remote
 import updates
-import watchdog
 import i18n
 from i18n import L, t
 tr = t  # same function; for places where t means the time
@@ -98,6 +97,8 @@ class OrbApp:
         self.corner_visible = True
 
         self.root = root = tk.Tk()
+        import freeze_watch
+        freeze_watch.start(root)   # logs where the window got stuck, if it ever freezes
         root.title("Wisp")
         self.s = max(1.0, root.winfo_fpixels("1i") / 96)  # screen scaling
         s = self.s
@@ -304,7 +305,6 @@ class OrbApp:
 
     # ---------- events from the assistant ----------
     def poll(self):
-        watchdog.heartbeat()
         try:
             while True:
                 kind, text = self.events.get_nowait()
@@ -386,42 +386,45 @@ class OrbApp:
     # ---------- the orb ----------
     def animate(self):
         c, s, t = self.canvas, self.s, time.time()
-        c.delete("orb")
+        if not hasattr(self, "painter"):
+            from hud_draw import OrbPainter
+            self.painter = OrbPainter(c, tag="orb")
+        if self.hidden:
+            # tucked away: nothing to draw, just keep the state ticking over slowly
+            self.painter.clear()
+            orb_state(self, t)
+            self.root.after(250, self.animate)
+            return
         if self.corner_visible:
             status, colour, pulse, spin = orb_state(self, t)
-            draw_orb(c, self.cx, self.cy, s, colour, pulse, spin, t, self.ripples, tag="orb", status=status,
-                     level=self.level)
+            self.painter.draw(self.cx, self.cy, s, status, colour, pulse, spin, t, self.ripples, level=self.level)
         else:
+            self.painter.clear()
             status, colour = self.status, self.accent
 
-        # text
+        # text (only touch the canvas when something actually changed)
         word = tr(STATUS_WORDS.get(status, "status_ready"))
         if status in ("thinking", "starting"):
             word += "." * (int(t * 2.5) % 4)
-        c.itemconfig(self.status_id, text="  ".join(word), fill=colour)
-        c.itemconfig(self.step_id, text=self.step[:80] or self._timer_line(t))
         caption = clean_markdown(self.caption)
-        c.itemconfig(self.caption_id, text=caption if len(caption) < 230 else caption[:227] + "…")
-        c.tag_raise("orb")
-        self.root.after(self._frame_delay(status), self.animate)
-
-    def _frame_delay(self, status):
-        """Draw as often as the orb is actually moving fast. Idle = slow, hidden = barely, so the window
-        thread stays free (this is what used to make Wisp feel slow and 'not responding')."""
-        if not self.corner_visible:
-            return 250
-        if status in ("listening", "speaking", "thinking", "starting") or self.ripples:
-            return 33
-        return 66
+        texts = ("  ".join(word), colour, self.step[:80] or self._timer_line(t),
+                 caption if len(caption) < 230 else caption[:227] + "…")
+        if texts != getattr(self, "_last_texts", None):
+            self._last_texts = texts
+            c.itemconfig(self.status_id, text=texts[0], fill=texts[1])
+            c.itemconfig(self.step_id, text=texts[2])
+            c.itemconfig(self.caption_id, text=texts[3])
+        c.tag_raise("orb_all")
+        self.root.after(self.painter.frame_ms(status), self.animate)
 
     def _timer_line(self, t):
         """'⏱ Pasta 4:32' under the status, when a timer is running (checked twice a second)."""
-        if t - getattr(self, "_timer_checked", 0) > 0.5:
+        if t - getattr(self, "_timer_checked", 0) > 1:
             self._timer_checked = t
             self._next_timer = self.assistant.next_timer()
         import focus
-        session = focus.session_text() if t - getattr(self, "_session_checked", 0) > 0.5 else getattr(self, "_session", None)
-        if t - getattr(self, "_session_checked", 0) > 0.5:
+        session = focus.session_text() if t - getattr(self, "_session_checked", 0) > 1 else getattr(self, "_session", None)
+        if t - getattr(self, "_session_checked", 0) > 1:
             self._session_checked, self._session = t, session
         if session:
             return "\u25c9 " + session

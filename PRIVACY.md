@@ -38,6 +38,7 @@ You see and can edit everything before it's sent, and nothing is sent unless you
 
 - **Anthropic (Claude):** your requests, and whatever Claude reads to answer them (web pages, files or screenshots you ask about, your clipboard if you mention it), are sent to Anthropic using your API key. See [Anthropic's privacy policy](https://www.anthropic.com/legal/privacy).
 - **Microsoft voices (edge-tts):** the text being spoken is sent to Microsoft's speech service to create the audio. Switch to the offline Windows voice with `"voice_engine": "windows"` in `config.json`.
+- **Fish Audio (only if you turn it on):** if you choose Fish Audio as the voice engine, the text being spoken is sent to Fish Audio with your own Fish Audio API key, under their privacy policy. Your Fish key is stored encrypted on your computer (`secrets-fish.bin` on Windows, the Keychain on a Mac).
 - **GitHub:** Wisp checks GitHub twice a day for a newer version (GitHub sees a normal web request from your IP).
 - **Websites** Claude visits while researching for you.
 

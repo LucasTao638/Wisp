@@ -1,5 +1,6 @@
 # Works on both Windows and Mac: lines ending in a "; sys_platform" condition only install where they're needed.
 faster-whisper
+av
 sounddevice
 numpy
 edge-tts

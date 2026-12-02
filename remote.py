@@ -99,8 +99,22 @@ def forget_all():
     _save_devices(data)
 
 
+_addr_cache = (0.0, [])
+
+
 def local_addresses(port):
-    """The addresses your phone can use (your Wi-Fi IP first; Tailscale 100.x addresses too)."""
+    """The addresses your phone can use (your Wi-Fi IP first; Tailscale 100.x addresses too).
+    Cached for a minute: looking up the computer's own name can take seconds on some networks."""
+    global _addr_cache
+    at, ips = _addr_cache
+    if time.time() - at < 60 and ips:
+        return [f"http://{ip}:{port}" for ip in ips]
+    ips = _find_ips()
+    _addr_cache = (time.time(), ips)
+    return [f"http://{ip}:{port}" for ip in ips]
+
+
+def _find_ips():
     ips = []
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -109,27 +123,13 @@ def local_addresses(port):
         s.close()
     except OSError:
         pass
-    for ip in _host_addresses():
-        if ip not in ips and not ip.startswith("127."):
-            ips.append(ip)
+    try:
+        for ip in socket.gethostbyname_ex(socket.gethostname())[2]:
+            if ip not in ips and not ip.startswith("127."):
+                ips.append(ip)
+    except OSError:
+        pass
     return [f"http://{ip}:{port}" for ip in ips]
-
-
-_host_ips = []
-
-
-def _host_addresses():
-    """Every address of this PC. The hostname lookup can hang on a slow network, so it runs on its own
-    thread and we wait at most a moment; the last answer is reused if it's late."""
-    def look():
-        try:
-            _host_ips[:] = socket.gethostbyname_ex(socket.gethostname())[2]
-        except OSError:
-            pass
-    t = threading.Thread(target=look, daemon=True)
-    t.start()
-    t.join(0.7)
-    return list(_host_ips)
 
 
 # ---------- PC controls the phone can use ----------
@@ -206,6 +206,8 @@ class PhoneRemote:
         if self.server:
             return True
         remote = self
+        # look up this computer's addresses now, in the background, so the phone window opens instantly
+        threading.Thread(target=local_addresses, args=(self.port,), daemon=True).start()
 
         class Handler(RemoteHandler):
             pass

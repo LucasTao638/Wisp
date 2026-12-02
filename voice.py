@@ -14,7 +14,6 @@ import tempfile
 import threading
 import time
 
-import credentials
 import sysplat
 
 SAMPLE_RATE = 16000
@@ -60,9 +59,10 @@ class Transcriber:
         self.language = language
         if language != "en" and model_name.endswith(".en"):  # ".en" models only understand English
             model_name = "small"
-        # leave a couple of cores free, so Wisp's window and the rest of the PC stay smooth while it transcribes
-        threads = max(1, min(4, (os.cpu_count() or 4) - 2))
-        self.model = WhisperModel(model_name, device="cpu", compute_type="int8", cpu_threads=threads)
+        # leave a couple of cores free so the rest of the computer (and Wisp's window) stays smooth
+        cores = os.cpu_count() or 4
+        self.model = WhisperModel(model_name, device="cpu", compute_type="int8",
+                                  cpu_threads=max(1, min(4, cores - 2)))
         self._lock = threading.Lock()   # the mic and the phone can both ask at once
 
     def transcribe(self, audio):
@@ -394,39 +394,108 @@ def strip_wake_words(text):
 
 
 # ---------------- speaking ----------------
-def fish_voice_id(text):
-    """Accepts a bare voice ID or a fish.audio link (…/m/<id>) and returns just the ID."""
-    text = str(text or "").strip()
-    m = re.search(r"([0-9a-f]{32})", text)
-    return m.group(1) if m else text.split("?")[0].rstrip("/").split("/")[-1]
+def _edge_stream(text, voice, rate, pitch):
+    """Microsoft neural voice, yielding mp3 bytes as they arrive."""
+    import edge_tts
+    q = queue.Queue()
+
+    async def run():
+        try:
+            async for chunk in edge_tts.Communicate(text, voice, rate=rate, pitch=pitch).stream():
+                if chunk.get("type") == "audio" and chunk.get("data"):
+                    q.put(chunk["data"])
+            q.put(None)
+        except Exception as exc:
+            q.put(exc)
+    threading.Thread(target=lambda: asyncio.run(run()), daemon=True).start()
+    while True:
+        try:
+            item = q.get(timeout=15)
+        except queue.Empty:
+            raise TimeoutError("the voice service didn't answer") from None
+        if item is None:
+            return
+        if isinstance(item, Exception):
+            raise item
+        yield item
 
 
-def fish_error_text(code):
-    return {401: "Fish Audio rejected the key. Check you copied all of it.",
-            402: "Your Fish Audio account is out of credit.",
-            403: "Your Fish Audio key isn't allowed to do that.",
-            404: "Fish Audio couldn't find that voice ID.",
-            400: "Fish Audio didn't accept the request. Check the voice ID.",
-            422: "Fish Audio didn't accept the request. Check the voice ID and model.",
-            429: "Fish Audio says too many requests. Try again in a moment."}.get(
-        code, f"Fish Audio replied with an error ({code}).")
+FISH_URL = "https://api.fish.audio/v1/tts"
 
 
-def _speed_from_rate(rate):
-    """Edge's '+8%' -> Fish's speed multiplier 1.08 (Fish allows 0.5 to 2)."""
+class FishError(Exception):
+    pass
+
+
+def fish_tts_stream(text, api_key, voice_id, model="s2.1-pro", speed=1.0, timeout=12):
+    """Fish Audio text-to-speech, yielding mp3 bytes as they arrive. Raises FishError with a message a
+    person can act on."""
+    import urllib.error
+    import urllib.request
+    body = {"text": text, "reference_id": voice_id, "format": "mp3", "mp3_bitrate": 128,
+            "latency": "balanced", "normalize": True}
+    if abs(speed - 1.0) > 0.01:
+        body["prosody"] = {"speed": max(0.5, min(2.0, speed))}
+    req = urllib.request.Request(FISH_URL, data=json.dumps(body).encode("utf-8"), method="POST", headers={
+        "Authorization": f"Bearer {api_key}", "Content-Type": "application/json", "model": model})
+    ctx = None
     try:
-        return round(min(2.0, max(0.5, 1 + int(str(rate).replace("%", "").replace("+", "") or 0) / 100)), 2)
-    except ValueError:
-        return 1.0
+        import certifi
+        import ssl
+        ctx = ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        pass
+    try:
+        res = urllib.request.urlopen(req, timeout=timeout, context=ctx)
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            detail = e.read().decode("utf-8", "replace")[:200]
+        except Exception:
+            pass
+        msg = {401: "Fish Audio rejected the API key.",
+               402: "Your Fish Audio account is out of credit (or this model needs a paid plan - "
+                    "try the free model).",
+               400: "Fish Audio didn't accept that voice ID.",
+               404: "Fish Audio couldn't find that voice ID.",
+               429: "Fish Audio is busy (rate limit) - try again in a moment."}.get(e.code, f"Fish Audio error {e.code}.")
+        raise FishError(msg + (f" ({detail})" if detail and e.code not in (401, 402) else "")) from None
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise FishError(f"Couldn't reach Fish Audio ({e}).") from None
+    total = 0
+    with res:
+        while True:
+            try:
+                chunk = res.read1(8192) if hasattr(res, "read1") else res.read(8192)
+            except (TimeoutError, OSError) as e:
+                raise FishError(f"Fish Audio stopped sending audio ({e}).") from None
+            if not chunk:
+                break
+            total += len(chunk)
+            yield chunk
+    if total < 200:
+        raise FishError("Fish Audio sent back no audio.")
+
+
+def fish_tts(text, api_key, voice_id, model="s2.1-pro", speed=1.0, timeout=12):
+    """One request to Fish Audio's text-to-speech. Returns the whole mp3."""
+    return b"".join(fish_tts_stream(text, api_key, voice_id, model, speed, timeout))
+
+
+def fish_voice_id(text):
+    """Accept a bare voice ID or a fish.audio link to the voice, and return the ID."""
+    text = (text or "").strip()
+    m = re.search(r"([0-9a-f]{32})", text)
+    return m.group(1) if m else text
 
 
 class Speaker:
     """Text-to-speech that can be cut off at any time with stop().
 
     engine "edge":    free Microsoft neural voices (natural-sounding, needs internet)
-    engine "fish":    your own / cloned voice from Fish Audio (needs your Fish Audio API key and a voice ID)
+    engine "fish":    Fish Audio - any voice from their library or one you cloned (needs your Fish API key)
     engine "windows": the voices built into Windows (robotic, but works offline)
-    If Fish Audio fails it falls back to the Microsoft voice, and if that fails (e.g. no internet) to the Windows voice.
+    If Fish Audio fails it falls back to the Microsoft voice; if that fails, to the built-in one.
     """
 
     def __init__(self, cfg):
@@ -442,40 +511,74 @@ class Speaker:
         # the offline fallback voice: a Windows SAPI voice name, or a macOS 'say' voice (e.g. "Daniel")
         self.system_voice = cfg.get("mac_voice" if sysplat.IS_MAC else "windows_voice", "Daniel" if sysplat.IS_MAC else "")
         self.windows_rate = int(cfg.get("voice_rate", 1))
-        # Fish Audio: custom / cloned voices through your own Fish Audio API key
-        self.fish_voice = fish_voice_id(cfg.get("fish_voice_id", ""))
-        self.fish_model = cfg.get("fish_model", "s2-pro") or "s2-pro"
-        self.fish_ai_effect = bool(cfg.get("fish_ai_effect", False))
-        self.fish_speed = _speed_from_rate(cfg.get("edge_rate", "+0%"))
-        self._fish_key = credentials.load_fish_key() if self.engine == "fish" else None
-        self.last_error = ""        # the last plain-words reason a voice fell back (shown by the Test button)
+        # Fish Audio (custom voices)
+        self.fish_voice = (cfg.get("fish_voice_id") or "").strip()
+        self.fish_model = cfg.get("fish_model", "s2.1-pro") or "s2.1-pro"
+        self.fish_effect = bool(cfg.get("fish_ai_effect", False))
+        try:   # the same "Speaking speed" slider: +8% -> 1.08x
+            self.fish_speed = 1 + int(str(cfg.get("edge_rate", "+0%")).replace("%", "") or 0) / 100
+        except ValueError:
+            self.fish_speed = 1.0
+        self._fish_key = None
+        if self.engine == "fish" and not self._fish_ready():
+            print("(Fish Audio is chosen but there's no Fish API key or voice ID - using the Microsoft voice)")
+            self.engine = "edge"
+        # stream speech (start talking while the voice downloads); off = whole clips, like before
+        self.cfg_stream = cfg.get("stream_voice", True)
+        self._stream_ok = None
         self.speaking = False
         self._generation = 0
         self._jobs = queue.Queue()
         threading.Thread(target=self._loop, daemon=True).start()
 
     def speak(self, text, on_done=None, on_start=None):
-        """Speak in the background. on_done() runs if it finishes without being stopped;
+        """Speak in the background. text: a string, or a speech_stream.TextStream that's still being written
+        (Wisp starts talking at its first sentence). on_done() runs if it finishes without being stopped;
         on_start() runs when the first sound plays."""
         self.stop()
         self._on_start = on_start
         self._jobs.put((self._generation, text, on_done))
 
+    def speak_stream(self, on_done=None, on_start=None):
+        """Start speaking text that's still arriving: add pieces with .add(), then .close()."""
+        from speech_stream import TextStream
+        stream = TextStream()
+        self.speak(stream, on_done, on_start)
+        return stream
+
     def stop(self):
         self._generation += 1
+        current = getattr(self, "_current_text", None)
+        if current is not None and not isinstance(current, str):
+            current.close()        # a reply still being written: stop waiting for more of it
 
     # Everything below runs on the speaker's own thread.
     def _loop(self):
         while True:
             gen, text, on_done = self._jobs.get()
             if gen != self._generation:
+                if not isinstance(text, str):
+                    text.close()
                 continue
             finished = False
+            self._current_text = text
+            if gen != self._generation:   # stopped between taking the job and starting it
+                continue
+            if isinstance(text, str):
+                from speech_stream import speakable
+                text = speakable(text)
             if text and (sysplat.IS_WIN or sysplat.IS_MAC):
                 self.speaking = True
                 try:
-                    finished = (self.engine == "edge" and self._speak_edge(text, gen)) \
-                        or (gen == self._generation and self._speak_system(text, gen))
+                    finished = (self.engine in ("edge", "fish") and self._streaming_ok()
+                                and self._speak_streaming(text, gen))
+                    if not finished and gen == self._generation:
+                        if not isinstance(text, str):   # the old way needs the whole text
+                            for _ in text:
+                                pass
+                            text = text.text
+                        finished = (self.engine in ("edge", "fish") and self._speak_edge(text, gen)) \
+                            or (gen == self._generation and self._speak_system(text, gen))
                 except Exception as exc:
                     print(f"(voice error: {exc})")
                 self.speaking = False
@@ -489,20 +592,48 @@ class Speaker:
 
     def precache(self, phrases):
         """Prepare common phrases in the background so they play instantly later."""
-        if self.engine != "edge" or not (sysplat.IS_WIN or sysplat.IS_MAC):   # Fish Audio bills per use: no pre-fetching
+        if self.engine not in ("edge", "fish") or not (sysplat.IS_WIN or sysplat.IS_MAC):
             return
-        synth = self._synth
 
         def run():
             for p in phrases:
                 try:
-                    synth(p)
+                    self._synth(p)
                 except Exception:
                     return
         threading.Thread(target=run, daemon=True).start()
 
-    def _synth(self, text):
-        """Turn text into an mp3 (or reuse a cached one). Returns the file path."""
+    def _fish_ready(self):
+        if not self.fish_voice:
+            return False
+        if self._fish_key is None:
+            try:
+                import credentials
+                self._fish_key = credentials.load_secret("fish") or ""
+            except Exception:
+                self._fish_key = ""
+        return bool(self._fish_key)
+
+    def _synth(self, text, engine=None):
+        """Turn text into audio (or reuse a cached file). Returns the file path."""
+        if (engine or self.engine) == "fish":
+            return self._synth_fish(text)
+        return self._synth_edge(text)
+
+    def _synth_fish(self, text):
+        import hashlib
+        os.makedirs(self.CACHE, exist_ok=True)
+        key = hashlib.sha1(f"fish|{self.fish_model}|{self.fish_voice}|{self.fish_speed}|{text}".encode()).hexdigest()
+        path = os.path.join(self.CACHE, key + ".mp3")
+        if not os.path.exists(path):
+            tmp = path + f".{threading.get_ident()}.part"
+            with open(tmp, "wb") as f:
+                f.write(fish_tts(text, self._fish_key, self.fish_voice, self.fish_model, self.fish_speed))
+            os.replace(tmp, path)
+            self._prune_cache()
+        return ai_voice(path) if self.fish_effect else path
+
+    def _synth_edge(self, text):
         import hashlib
         import edge_tts
         os.makedirs(self.CACHE, exist_ok=True)
@@ -517,51 +648,6 @@ class Speaker:
         if self.style == "ai":
             return ai_voice(path)
         return path
-
-    FISH_URL = "https://api.fish.audio/v1/tts"
-
-    def _synth_fish(self, text):
-        """Turn text into an mp3 with Fish Audio (or reuse a cached one). Raises with a plain-words reason."""
-        import hashlib
-        import urllib.error
-        import urllib.request
-        key = self._fish_key
-        if not key:
-            raise RuntimeError("No Fish Audio key is saved.")
-        if not self.fish_voice:
-            raise RuntimeError("No Fish Audio voice ID is set.")
-        os.makedirs(self.CACHE, exist_ok=True)
-        name = hashlib.sha1(f"fish|{self.fish_voice}|{self.fish_model}|{self.fish_speed}|{text}".encode()).hexdigest()
-        path = os.path.join(self.CACHE, name + ".mp3")
-        if not os.path.exists(path):
-            body = json.dumps({"text": text, "reference_id": self.fish_voice, "format": "mp3", "mp3_bitrate": 128,
-                               "latency": "normal", "normalize": True,
-                               "prosody": {"speed": self.fish_speed, "volume": 0}}).encode()
-            req = urllib.request.Request(self.FISH_URL, data=body, method="POST", headers={
-                "Authorization": f"Bearer {key}", "Content-Type": "application/json", "model": self.fish_model})
-            try:
-                with urllib.request.urlopen(req, timeout=30) as res:
-                    audio = res.read()
-            except urllib.error.HTTPError as e:
-                raise RuntimeError(fish_error_text(e.code)) from None
-            except (urllib.error.URLError, TimeoutError, OSError):
-                raise RuntimeError("Couldn't reach Fish Audio. Check the internet connection.") from None
-            if not audio:
-                raise RuntimeError("Fish Audio sent back no sound.")
-            tmp = path + f".{threading.get_ident()}.part"
-            with open(tmp, "wb") as f:
-                f.write(audio)
-            os.replace(tmp, path)
-            self._prune_cache()
-        return ai_voice(path) if self.fish_ai_effect else path
-
-    def check_fish(self):
-        """Try one short phrase. Returns (ok, plain-words message). Used by the Test button."""
-        try:
-            self._synth_fish("Testing, one two three.")
-            return True, "Fish Audio works."
-        except Exception as exc:
-            return False, str(exc)
 
     def _prune_cache(self, keep=300):
         try:
@@ -592,14 +678,17 @@ class Speaker:
                 merged[0:1] = [m.group(1), m.group(2)]
         return merged
 
-    def _speak_neural(self, text, gen, synth):
-        """Speak with a neural voice (Microsoft's, or Fish Audio). Returns False if it can't, so the
-        next voice in line (Microsoft, then the built-in one) takes over."""
-        if synth == self._synth:
+    def _speak_edge(self, text, gen, engine=None):
+        """Neural voice (Microsoft or Fish Audio): speak sentence by sentence, preparing the next while
+        the current one plays."""
+        engine = engine or self.engine
+        if engine == "fish" and time.time() < getattr(self, "_fish_off_until", 0):
+            engine = "edge"          # Fish failed recently - don't keep the user waiting on it
+        if engine == "edge":
             try:
                 import edge_tts  # noqa: F401
             except ImportError:
-                print("(edge-tts isn't installed - using the Windows voice. Run setup.bat to install it.)")
+                print("(edge-tts isn't installed - using the built-in voice. Run setup again to install it.)")
                 self.engine = "windows"
                 return False
         parts = self._sentences(text)
@@ -611,7 +700,7 @@ class Speaker:
                 if gen != self._generation:
                     break
                 try:
-                    files[i] = synth(part)
+                    files[i] = self._synth(part, engine)
                 except Exception as exc:
                     files[i] = exc
                 ready[i].set()
@@ -624,10 +713,15 @@ class Speaker:
             if gen != self._generation:
                 return True
             if not isinstance(files[i], str):
-                if i == 0:
+                if engine == "fish":
+                    # Fish Audio failed (no credit, wrong voice ID, no internet...): finish with the free voice
+                    print(f"(Fish Audio voice failed: {files[i]} - using the Microsoft voice for 10 minutes)")
+                    self._fish_off_until = time.time() + 600
                     self.last_error = str(files[i])
-                    label = "Fish Audio" if synth == self._synth_fish else "neural voice"
-                    print(f"({label} unavailable: {files[i]} - using the next voice)")
+                    rest = " ".join(parts[i:])
+                    return self._speak_edge(rest, gen, engine="edge")
+                if i == 0:
+                    print(f"(neural voice unavailable: {files[i]} - using the built-in voice)")
                     return False
                 return True
             if i == 0 and getattr(self, "_on_start", None):
@@ -637,6 +731,128 @@ class Speaker:
                     pass
             self._play(files[i], gen)
         return True
+
+    # ----- streaming: talk while the voice is still downloading, with natural joins -----
+    def _streaming_ok(self):
+        if self._stream_ok is None:
+            import speech_stream
+            self._stream_ok = bool(self.cfg_stream) and speech_stream.available()
+            if not self._stream_ok and self.cfg_stream:
+                print("(streaming voice unavailable - using whole clips)")
+        return self._stream_ok
+
+    def _audio_chunks(self, text, engine):
+        """mp3 bytes for one piece of speech, as they arrive (or straight from the cache)."""
+        import hashlib
+        os.makedirs(self.CACHE, exist_ok=True)
+        if engine == "fish":
+            key = f"fish|{self.fish_model}|{self.fish_voice}|{self.fish_speed}|{text}"
+        else:
+            key = f"{self.edge_voice}|{self.edge_rate}|{self.edge_pitch}|{text}"
+        path = os.path.join(self.CACHE, hashlib.sha1(key.encode()).hexdigest() + ".mp3")
+        if os.path.exists(path):
+            with open(path, "rb") as f:
+                yield f.read()
+            return
+        got = []
+        if engine == "fish":
+            for chunk in fish_tts_stream(text, self._fish_key, self.fish_voice, self.fish_model, self.fish_speed):
+                got.append(chunk)
+                yield chunk
+        else:
+            for chunk in _edge_stream(text, self.edge_voice, self.edge_rate, self.edge_pitch):
+                got.append(chunk)
+                yield chunk
+        try:   # keep it, so the same phrase plays instantly next time
+            tmp = path + f".{threading.get_ident()}.part"
+            with open(tmp, "wb") as f:
+                f.write(b"".join(got))
+            os.replace(tmp, path)
+            self._prune_cache()
+        except OSError:
+            pass
+
+    def _speak_streaming(self, text, gen):
+        """Speak piece by piece, starting as soon as the first audio arrives. Returns False only if nothing
+        could be played (so the caller can fall back to another voice)."""
+        import speech_stream as ss
+        if isinstance(text, str):
+            pieces = iter(self._sentences(ss.speakable(text)) if text.strip() else [])
+        else:
+            pieces = (ss.speakable(p) for p in text)
+        engine = self.engine
+        if engine == "fish" and time.time() < getattr(self, "_fish_off_until", 0):
+            engine = "edge"
+        stopped = lambda: gen != self._generation
+        st = {"player": None, "fx": None, "joiner": None, "sr": None}
+
+        def out(samples):
+            if st["fx"] is not None:
+                samples = st["fx"].process(samples)
+            st["player"].write(samples)
+
+        def setup(rate):
+            st["sr"] = rate
+            st["player"] = ss.PcmPlayer(rate)
+            st["player"].on_start = getattr(self, "_on_start", None)
+            effect = self.fish_effect if engine == "fish" else self.style == "ai"
+            st["fx"] = ss.AIVoiceStream(rate) if effect else None
+            st["joiner"] = ss.Joiner(rate, out)
+
+        def play_piece(piece, eng):
+            dec = ss.Mp3Decoder()
+            first = True
+            for chunk in self._audio_chunks(piece, eng):
+                if stopped():
+                    return
+                samples = dec.feed(chunk)
+                if not len(samples):
+                    continue
+                if st["player"] is None:
+                    setup(dec.rate or 24000)
+                if first:
+                    st["joiner"].begin_clip()
+                    first = False
+                st["joiner"].feed(ss.resample(samples, dec.rate or st["sr"], st["sr"]))
+            tail = dec.flush()
+            if len(tail) and st["joiner"] is not None:
+                st["joiner"].feed(ss.resample(tail, dec.rate or st["sr"], st["sr"]))
+            if st["joiner"] is not None:
+                st["joiner"].end_clip(ss.pause_after(piece))
+
+        try:
+            for piece in pieces:
+                if stopped():
+                    break
+                if not piece.strip() or not re.search(r"\w", piece):
+                    continue
+                try:
+                    play_piece(piece, engine)
+                except FishError as exc:
+                    print(f"(Fish Audio voice failed: {exc} - using the Microsoft voice for 10 minutes)")
+                    self._fish_off_until = time.time() + 600
+                    self.last_error = str(exc)
+                    engine = "edge"
+                    play_piece(piece, engine)
+        except Exception as exc:
+            if st["player"] is None:
+                print(f"(streaming voice failed: {exc})")
+                return False      # the caller tries whole clips, then the built-in voice
+            print(f"(voice stopped early: {exc})")
+        player = st["player"]
+        if player is None:
+            # nothing played: fine if stopped or there was nothing to say, otherwise let the caller fall back
+            return stopped() or self._nothing_to_say(text)
+        if st["fx"] is not None and not stopped():
+            player.write(st["fx"].tail(0.25))   # let the effect's little echo ring out
+        player.finish()
+        player.wait(stopped)
+        return True
+
+    @staticmethod
+    def _nothing_to_say(text):
+        t = text if isinstance(text, str) else text.text
+        return not re.search(r"\w", t or "")
 
     def _play(self, path, gen):
         sysplat.AudioPlayer(path).play(lambda: gen != self._generation)

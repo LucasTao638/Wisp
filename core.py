@@ -53,6 +53,31 @@ def _same(a, b):
     return norm(a) == norm(b)
 
 
+IGNORE_MARK = "[ignore]"   # Claude's answer when a follow-up wasn't said to Wisp
+FOLLOW_UP_NOTE = ("[Heard without the wake word, in the few seconds after your last reply. If it's clearly not "
+                  "said to you - the user talking to someone else, a phone call, the TV - reply with exactly "
+                  "\"SAY: [ignore]\" and nothing else. If it's a reply or a new request for you, answer normally.]\n")
+
+
+def is_ignore(text):
+    return (text or "").strip().strip("*_\"'.").lower() in ("[ignore]", "ignore")
+
+
+def speech_level(audio):
+    """How loud the talking in a recording is (the loud parts, so pauses don't count)."""
+    try:
+        import numpy as np
+        a = np.asarray(audio, dtype="float32").flatten()
+        n = 480                                  # 30 ms frames at 16 kHz
+        if a.size < n * 5:
+            return 0.0
+        frames = a[: a.size // n * n].reshape(-1, n)
+        rms = np.sqrt((frames ** 2).mean(axis=1))
+        return float(np.percentile(rms, 85))
+    except Exception:
+        return 0.0
+
+
 class Assistant:
     def __init__(self, emit):
         self.cfg = load_config()
@@ -194,9 +219,7 @@ class Assistant:
             self.recording = False
             self._recorder.stop()
         if was_busy:
-            # ends Claude Code and anything it started (restarts on the next request). Done off the window's
-            # thread: killing the process tree can take seconds on Windows, and the window must not freeze.
-            self.session.stop(background=True)
+            self.session.stop()  # ends Claude Code and anything it started; restarts on the next request
         if not quiet:
             self.emit("info", t("stopped"))
         self.emit("status", "ready")
@@ -213,7 +236,7 @@ class Assistant:
             self.speaker.stop()
 
     # ---------- requests ----------
-    def submit(self, text, source="pc", spoken=False):
+    def submit(self, text, source="pc", spoken=False, follow_up=False):
         text = text.strip()
         if not text:
             return
@@ -227,6 +250,10 @@ class Assistant:
             self.end_conversation(text)
             return
         self.in_conversation = spoken and self.cfg.get("conversation_mode", True)
+        if follow_up and self.cfg.get("follow_up_check", True):
+            # let Claude decide whether this was actually said to Wisp; shown normally once it answers
+            self.requests.put((FOLLOW_UP_NOTE + text, source))
+            return
         self.emit("user", text)
         if self.busy.is_set():
             if spoken and self.cfg.get("talking_interrupts", True):
@@ -297,6 +324,10 @@ class Assistant:
         return "thinking" if self.busy.is_set() else "ready"
 
     def _say(self, text):
+        heard = getattr(self, "_pending_user_text", None)
+        if heard:   # a follow-up that turned out to be for Wisp: show what you said, then the answer
+            self._pending_user_text = None
+            self.emit("user", heard)
         self.emit("say", text)
         if not self.muted and text and self._speak_here():
             self.emit("status", "speaking")
@@ -312,6 +343,25 @@ class Assistant:
             self.speaker.speak(text, on_done=done, on_start=self._log_timing)
         else:
             self.emit("status", self._idle_status())
+
+    def _say_begin(self):
+        """Start speaking a reply that's still being written. Returns the TextStream to add sentences to
+        (or None if Wisp isn't speaking out loud here)."""
+        if self.muted or not self._speak_here():
+            return None
+        self.emit("status", "speaking")
+        stream = None
+
+        def done():
+            self.emit("status", self._idle_status())
+            if self.source != "pc":
+                return
+            if self._is_question(stream.text):
+                self._follow_up()
+            elif self.in_conversation:
+                self._follow_up(conversation=True)
+        stream = self.speaker.speak_stream(on_done=done, on_start=self._log_timing)
+        return stream
 
     def _log_timing(self):
         """One line per spoken request in wisp.log, so slow steps are easy to spot:
@@ -389,7 +439,9 @@ class Assistant:
 
     @staticmethod
     def _is_question(text):
-        return text.strip().strip("\"'”’)").endswith("?")
+        """Wisp asked you something (so it should listen for your answer)."""
+        text = text.strip().strip("\"'”’)")
+        return text.endswith(("?", "？")) or text.endswith(("吗", "呢"))
 
     def _follow_up(self, conversation=False):
         """Open the mic so you can just answer - after Wisp asks something, or after every reply while you're
@@ -435,6 +487,17 @@ class Assistant:
 
     def _handle(self, text):
         zh = i18n.is_zh()
+        checking = text.startswith(FOLLOW_UP_NOTE)
+        if checking:
+            heard = text[len(FOLLOW_UP_NOTE):]
+            # quick local commands ("stop the timer") don't need the check; everything else goes to Claude
+            # with the note, and is only shown once Claude says it was meant for Wisp
+            if self.is_end_phrase(heard) or self.is_stop_phrase(heard):
+                return self.submit(heard, spoken=True)
+            self._pending_user_text = heard     # shown with Wisp's first words (see _say)
+            text = heard
+        else:
+            self._pending_user_text = None
         if zh:
             import lang_zh
 
@@ -538,21 +601,50 @@ class Assistant:
             if kind == "tool":
                 working.set()   # Claude is doing real work (searching, using an app...), not just answering
                 self.emit("tool", detail)
+            elif kind == "say_part" and gen == self._stop_gen and not is_ignore(detail):
+                # Claude has finished the first sentence of its spoken line: start talking now
+                if live["stream"] is None:
+                    show_heard()
+                    self._timing.setdefault("reply", time.time())
+                    live["stream"] = self._say_begin() or False
+                if live["stream"]:
+                    live["stream"].add(detail)
+            elif kind == "say" and gen == self._stop_gen and is_ignore(detail):
+                pass
             elif kind == "say" and gen == self._stop_gen:
+                show_heard()
                 self._timing.setdefault("reply", time.time())
                 # The spoken line arrived while Claude is still writing - say it right away.
                 spoken_early.append(detail)
-                self._say(detail)
+                if live["stream"] is not None:
+                    self.emit("say", detail)          # already being spoken, sentence by sentence
+                    if live["stream"]:
+                        live["stream"].close()
+                else:
+                    self._say(detail)
+
+        live = {"stream": None}
+
+        def show_heard():
+            heard = getattr(self, "_pending_user_text", None)
+            if heard:
+                self._pending_user_text = None
+                self.emit("user", heard)
 
         working = threading.Event()
-        self._schedule_ack(spoken_early, gen, working)
+        if not checking:
+            self._schedule_ack(spoken_early, gen, working)
         if self.source == "phone":
             # the user is on their phone (maybe away from this computer): replies are read there
             text = "[Sent from the Wisp phone app - the user may not be at the computer.]\n" + text
+        if checking:
+            text = FOLLOW_UP_NOTE + text
         try:
             result = self.session.ask(text, on_event=on_event)
         finally:
             self.busy.clear()
+            if live["stream"]:
+                live["stream"].close()
         if gen != self._stop_gen:   # you interrupted it: no error message, no reply
             self._save_session()
             if self.requests.empty():
@@ -563,6 +655,7 @@ class Assistant:
         took = t("took", seconds=f"{time.time() - started:.1f}")
         friendly = self._friendly_error(result) if not result["ok"] else None
         if friendly or not result["text"]:
+            show_heard()
             message = friendly or t("something_wrong")
             print(f"(Claude error: {result.get('error')} | {result.get('text', '')[:500]})")
             self.emit("error", message)
@@ -571,6 +664,14 @@ class Assistant:
             self.emit("status", "ready")
             return
         spoken, body = brain.split_say(result["text"])
+        if is_ignore(spoken):
+            # Claude says that wasn't meant for Wisp: stay quiet and stop listening for follow-ups
+            print("(follow-up ignored: Claude says it wasn't said to Wisp)")
+            self._pending_user_text = None
+            self.in_conversation = False
+            self.emit("status", "ready")
+            return
+        show_heard()
         self.emit("reply", body)
         self.emit("info", took)
         if spoken_early and _same(spoken, spoken_early[-1]):
@@ -744,6 +845,21 @@ class Assistant:
         following_up, self._following_up = self._following_up, False   # was this a reply to a follow-up?
         self._timing = {"heard": time.time()}   # for the timing line in wisp.log
 
+        level = speech_level(audio) if audio is not None else 0.0
+        if not following_up and level > 0:
+            # how loud you normally are when you talk to Wisp (wake word / hotkey requests)
+            typical = getattr(self, "_voice_level", 0.0)
+            self._voice_level = level if not typical else typical * 0.7 + level * 0.3
+        elif following_up and self.cfg.get("follow_up_check", True) and level > 0:
+            typical = getattr(self, "_voice_level", 0.0)
+            ratio = float(self.cfg.get("follow_up_loudness", 0.45))
+            if typical and level < typical * ratio:
+                # much quieter than you usually are at the mic: probably talking to someone else
+                print(f"(follow-up ignored: speech level {level:.4f} vs your usual {typical:.4f})")
+                self.in_conversation = False
+                self.emit("status", "thinking" if self.busy.is_set() else "ready")
+                return
+
         def transcribe():
             said = text if text is not None else self._transcriber.transcribe(audio)
             if wake:
@@ -753,7 +869,7 @@ class Assistant:
                 said = ""   # speech-to-text "heard" something in near-silence: ignore it
             if said:
                 self._timing["text"] = time.time()
-                self.submit(said, spoken=True)
+                self.submit(said, spoken=True, follow_up=following_up)
             elif following_up:
                 self.in_conversation = False   # nothing real was said: the conversation's over, quietly
                 self.emit("status", "thinking" if self.busy.is_set() else "ready")
