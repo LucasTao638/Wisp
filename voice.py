@@ -520,8 +520,13 @@ class Speaker:
         except ValueError:
             self.fish_speed = 1.0
         self._fish_key = None
+        self.on_problem = None
+        self.startup_problem = None
         if self.engine == "fish" and not self._fish_ready():
-            print("(Fish Audio is chosen but there's no Fish API key or voice ID - using the Microsoft voice)")
+            missing = "voice" if not self.fish_voice else "API key"
+            self.startup_problem = (f"Fish Audio is chosen but there's no Fish {missing} saved - using the Microsoft "
+                                    f"voice. Add it in Settings > Voice.")
+            print("(" + self.startup_problem + ")")
             self.engine = "edge"
         # stream speech (start talking while the voice downloads); off = whole clips, like before
         self.cfg_stream = cfg.get("stream_voice", True)
@@ -718,6 +723,7 @@ class Speaker:
                     print(f"(Fish Audio voice failed: {files[i]} - using the Microsoft voice for 10 minutes)")
                     self._fish_off_until = time.time() + 600
                     self.last_error = str(files[i])
+                    self._report(f"Fish Audio voice didn't work: {files[i]} Using the Microsoft voice for now.")
                     rest = " ".join(parts[i:])
                     return self._speak_edge(rest, gen, engine="edge")
                 if i == 0:
@@ -832,11 +838,12 @@ class Speaker:
                     print(f"(Fish Audio voice failed: {exc} - using the Microsoft voice for 10 minutes)")
                     self._fish_off_until = time.time() + 600
                     self.last_error = str(exc)
+                    self._report(f"Fish Audio voice didn't work: {exc} Using the Microsoft voice for now.")
                     engine = "edge"
                     play_piece(piece, engine)
         except Exception as exc:
             if st["player"] is None:
-                print(f"(streaming voice failed: {exc})")
+                print(f"(streaming voice failed: {exc!r})")
                 return False      # the caller tries whole clips, then the built-in voice
             print(f"(voice stopped early: {exc})")
         player = st["player"]
@@ -848,6 +855,13 @@ class Speaker:
         player.finish()
         player.wait(stopped)
         return True
+
+    def _report(self, message):
+        if self.on_problem:
+            try:
+                self.on_problem(message)
+            except Exception:
+                pass
 
     @staticmethod
     def _nothing_to_say(text):

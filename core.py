@@ -87,7 +87,7 @@ class Assistant:
         self.ui_action = None         # set by the UI, so the phone can e.g. open the HUD
         self.requests = queue.Queue()
         self.busy = threading.Event()
-        self.speaker = Speaker(self.cfg)
+        self.speaker = self._make_speaker()
         self.muted = not self.cfg.get("speak_replies", True)
         self.voice_ready = False
         self.recording = False
@@ -229,6 +229,21 @@ class Assistant:
         self._save_session()
         threading.Thread(target=self._warm_up, daemon=True).start()
         self.emit("info", t("new_chat"))
+
+    def _make_speaker(self):
+        speaker = Speaker(self.cfg)
+        speaker.on_problem = lambda message: self.emit("error", message)
+        if getattr(speaker, "startup_problem", None):
+            _later(3, lambda: self.emit("error", speaker.startup_problem))
+        return speaker
+
+    def reload_voice(self):
+        """Settings changed the voice: swap to a new speaker straight away (no restart needed)."""
+        old = self.speaker
+        self.speaker = self._make_speaker()
+        old.stop()
+        print(f"(voice now: {self.speaker.engine} "
+              f"{self.speaker.fish_voice if self.speaker.engine == 'fish' else self.speaker.edge_voice})")
 
     def set_muted(self, muted):
         self.muted = muted

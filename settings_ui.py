@@ -29,6 +29,10 @@ def personalities():
             ("friendly", L("Friendly - casual and relaxed", "亲切 - 随和、轻松"))]
 
 
+VOICE_KEYS = ("voice_engine", "edge_voice", "edge_rate", "edge_pitch", "voice_style", "stream_voice",
+              "fish_voice_id", "fish_model", "fish_ai_effect")
+
+
 def check_fish_key(key):
     """Ask Fish Audio whether the key works. Returns (ok, message)."""
     import json
@@ -253,22 +257,22 @@ class SettingsWindow:
         self.section(L("Voice", "声音"))
         r = self.row(L("Voice", "声音"))
         voices = ui.VOICES_ZH + ui.VOICES + ui.VOICES_MORE if i18n.is_zh() else ui.VOICES + ui.VOICES_MORE + ui.VOICES_ZH
-        self.voice_var = self.dropdown(r, "edge_voice", voices, voices[0][0], restart=True)
+        self.voice_var = self.dropdown(r, "edge_voice", voices, voices[0][0])
         r = self.row(L("Voice style", "声音风格"),
                      L("Composed AI: a little deeper and slower, with a subtle synthetic edge. "
                        "Natural: sounds most like a real person.",
                        "沉稳 AI：稍低沉、稍慢，带一点合成质感。自然：最像真人。"))
         self.dropdown(r, "voice_style", [("ai", L("Composed AI", "沉稳 AI")), ("natural", L("Natural", "自然"))],
-                      "ai", restart=True)
+                      "ai")
         r = self.row(L("Hear it", "试听"), L("Plays a sample with the voice and speed above.", "用上面的声音和语速播放一段示例。"))
         self.button(r, L("▶  Preview", "▶  试听"), self.preview).pack()
         r = self.row(L("Speaking speed", "语速"))
-        self.slider(r, "edge_rate", "+8%", -30, 40, 2, restart=True, fmt="percent")
+        self.slider(r, "edge_rate", "+8%", -30, 40, 2, fmt="percent")
         r = self.row(L("Start talking sooner", "更快开口"),
                      L("Wisp starts speaking at the first sentence, while the rest is still being written and "
                        "the voice is still downloading. Turn off if speech ever stutters.",
                        "第一句话写好、声音还在下载时就开始说。如果声音卡顿可以关闭。"))
-        self.switch(r, "stream_voice", True, restart=True)
+        self.switch(r, "stream_voice", True)
         r = self.row(L("Speak replies out loud", "朗读回复"), L("Off = replies are shown but not spoken.", "关闭后只显示回复，不朗读。"))
         self.switch(r, "speak_replies", True, restart=True)
         self.fish_settings()
@@ -500,7 +504,7 @@ class SettingsWindow:
                        "需要 Fish Audio API 密钥（按用量付费）。"))
         self.dropdown(r, "voice_engine", [("edge", L("Microsoft (free)", "Microsoft（免费）")),
                                           ("fish", L("Fish Audio (custom)", "Fish Audio（自定义）"))],
-                      "edge", restart=True)
+                      "edge")
 
         import credentials
         has_key = bool(credentials.load_secret("fish")) if sys.platform != "darwin" else None
@@ -523,7 +527,7 @@ class SettingsWindow:
 
         def voice_changed(_ev=None):
             import voice
-            self._set("fish_voice_id", voice.fish_voice_id(e.get()), True)
+            self._set("fish_voice_id", voice.fish_voice_id(e.get()))
         e.bind("<KeyRelease>", voice_changed)
         e.bind("<FocusOut>", voice_changed)
 
@@ -531,10 +535,10 @@ class SettingsWindow:
                      L("“Free” costs nothing but has no speed guarantee - good for trying it out.",
                        "“免费”版不收费，但不保证速度，适合试用。"))
         self.dropdown(r, "fish_model", [("s2.1-pro", "S2.1 Pro"), ("s2.1-pro-free", L("S2.1 Pro (free)", "S2.1 Pro（免费）")),
-                                        ("s2-pro", "S2 Pro")], "s2.1-pro", restart=True)
+                                        ("s2-pro", "S2 Pro")], "s2.1-pro")
         r = self.row(L("Add Wisp's AI effect", "加上 Wisp 的 AI 效果"),
                      L("The subtle synthetic edge, on top of your custom voice.", "在自定义声音上加一点合成质感。"))
-        self.switch(r, "fish_ai_effect", False, restart=True)
+        self.switch(r, "fish_ai_effect", False)
 
         r = self.row(L("Test Fish voice", "测试 Fish 声音"),
                      L("Speaks a sample with the key and voice above, and tells you if anything's wrong.",
@@ -543,6 +547,11 @@ class SettingsWindow:
         self.fish_status = tk.Label(self.body, bg=ui.BG, fg=ui.DIM, font=self.f["small"], anchor="w",
                                     justify="left", wraplength=560)
         self.fish_status.pack(fill="x", padx=28)
+
+    def _reload_voice(self):
+        assistant = getattr(self.app, "assistant", None)
+        if assistant is not None and hasattr(assistant, "reload_voice"):
+            threading.Thread(target=assistant.reload_voice, daemon=True).start()
 
     def _fish_say(self, text, colour):
         self.win.after(0, lambda: self.fish_status.winfo_exists() and self.fish_status.config(text=text, fg=colour))
@@ -568,7 +577,7 @@ class SettingsWindow:
                 if ok:
                     try:
                         credentials.save_secret("fish", key)
-                        self.needs_restart = True
+                        self._reload_voice()
                     except OSError as exc:
                         ok, msg = False, str(exc)
                 self._fish_say(("✓ " + L("Saved. ", "已保存。") + msg) if ok else "✗ " + msg,
@@ -584,7 +593,7 @@ class SettingsWindow:
             import credentials
             try:
                 credentials.save_secret("fish", "")
-                self.needs_restart = True
+                self._reload_voice()
                 self._fish_say(L("Fish Audio key removed. Wisp will use the Microsoft voice.",
                                  "已删除 Fish Audio 密钥。Wisp 将使用 Microsoft 声音。"), ui.DIM)
             except OSError as exc:
@@ -658,6 +667,10 @@ class SettingsWindow:
                          "talking_interrupts", "widget_hide_seconds", "conversation_mode", "conversation_seconds", "follow_up_check",
                          "headphones_mode", "phone_screen", "long_task_ack")}
         self.app.cfg.update(live)  # these apply straight away
+        voice = {k: v for k, v in self.changes.items() if k in VOICE_KEYS}
+        if voice:   # a new voice applies straight away too: Wisp swaps its speaker
+            self.app.cfg.update(voice)
+            self._reload_voice()
         if self.needs_restart:
             self.status.config(text=L("Saved. Some changes need a restart.", "已保存。部分更改需要重启。"), fg=self.accent)
             self.save_btn.config(text=L("Restart now", "立即重启"))
