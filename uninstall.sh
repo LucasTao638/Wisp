@@ -26,7 +26,7 @@ case "$ALL" in
     ;;
   *)
     # keep only your own files: settings, memory, saved jobs and projects
-    KEEP="config.json telemetry.json state.json timers.json focus.json phone.json routines.json feedback_outbox.json workspace jobs backups"
+    KEEP="config.json telemetry.json state.json timers.json focus.json phone.json routines.json feedback_outbox.json workspace jobs backups android.json"
     TMP="$(mktemp -d)"
     for f in $KEEP; do [ -e "$DIR/$f" ] && mv "$DIR/$f" "$TMP/"; done
     rm -rf "$DIR"

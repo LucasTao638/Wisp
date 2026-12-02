@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4
+- Uninstaller on Mac now keeps your Android phone pairing (android.json) when you choose to keep your data
+- Full-repo sync: every file checked against the complete 0.1.9 project, nothing missing
+
 ## 0.2.3
 - Voice changes in Settings (voice, style, speed, Fish Audio key/voice/model) now apply as soon as you save - no restart needed
 - If the Fish Audio voice doesn't work while you're using Wisp (no credit, wrong voice, can't connect), Wisp now tells you why instead of quietly switching to the Microsoft voice. Same if Fish Audio is chosen but the key or voice is missing
