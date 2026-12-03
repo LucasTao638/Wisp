@@ -33,6 +33,32 @@ VOICE_KEYS = ("voice_engine", "edge_voice", "edge_rate", "edge_pitch", "voice_st
               "fish_voice_id", "fish_model", "fish_ai_effect")
 
 
+def check_gemini_key(key):
+    """Ask Google whether the Gemini key works. Returns (ok, message)."""
+    import json
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
+                                 headers={"x-goog-api-key": key})
+    ctx = None
+    try:
+        import certifi
+        import ssl
+        ctx = ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        pass
+    try:
+        with urllib.request.urlopen(req, timeout=15, context=ctx) as res:
+            json.loads(res.read() or b"{}")
+        return True, L("Key works. Choose Live as the voice mode to use it.", "密钥可用。把语音模式选为“实时”即可使用。")
+    except urllib.error.HTTPError as e:
+        if e.code in (400, 401, 403):
+            return False, L("Google rejected that key. Check you copied all of it.", "Google 拒绝了这个密钥，请检查是否完整复制。")
+        return True, L(f"(Couldn't fully check it - Google replied {e.code}.)", f"（无法完全验证，Google 返回 {e.code}。）")
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return False, L("Couldn't reach Google. Check your internet connection.", "无法连接 Google，请检查网络。")
+
+
 def check_fish_key(key):
     """Ask Fish Audio whether the key works. Returns (ok, message)."""
     import json
@@ -255,7 +281,8 @@ class SettingsWindow:
         self.dropdown(r, "personality", personalities(), "butler", restart=True)
 
         self.section(L("Voice", "声音"))
-        r = self.row(L("Voice", "声音"))
+        self.live_settings()
+        r = self.row(L("Classic voice", "经典模式声音"))
         voices = ui.VOICES_ZH + ui.VOICES + ui.VOICES_MORE if i18n.is_zh() else ui.VOICES + ui.VOICES_MORE + ui.VOICES_ZH
         self.voice_var = self.dropdown(r, "edge_voice", voices, voices[0][0])
         r = self.row(L("Voice style", "声音风格"),
@@ -332,16 +359,20 @@ class SettingsWindow:
             c.bind("<ButtonRelease-1>", lambda e, col=colour: self.pick_colour(col))
             self.swatch_widgets.append((c, colour))
         self.pick_colour(self.cfg.get("accent_colour", ui.ACCENTS[0]), initial=True)
-        r = self.row(L("When you talk to Wisp", "和 Wisp 对话时"),
-                     L("Side widget doesn't dim the screen.", "侧边小窗不会让屏幕变暗。"))
+        r = self.row(L("When you talk to Wisp", "和 Wisp 对话时"))
         self.dropdown(r, "talk_view", [("widget", L("Show the side widget", "显示侧边小窗")),
-                                       ("hud", L("Show the full-screen HUD", "显示全屏界面")),
                                        ("orb", L("Just the orb", "只显示光球"))], "widget")
-        r = self.row(L("HUD background darkness", "全屏界面背景暗度"))
-        self.slider(r, "hud_dim", 0.55, 0.0, 0.9, 0.05)
+        r = self.row(L("Widgets", "小部件"),
+                     L("Add the Chat, Clock and System widgets from the orb's right-click menu. Wisp opens charts, "
+                       "pictures and interactive explainers by itself when they help.",
+                       "在光球的右键菜单里添加对话、时钟和系统小部件。需要时，Wisp 会自己打开图表、图片和互动讲解。"))
+        r = self.row(L("Open the chat when there's something to copy", "有可复制的内容时打开对话"),
+                     L("Links, code or a long answer open the Chat widget, so you can copy them.",
+                       "回复里有链接、代码或较长内容时打开对话小部件，方便复制。"))
+        self.switch(r, "auto_open_chat", True)
         r = self.row(L("Show / hide shortcut", "显示 / 隐藏快捷键"))
         self.text(r, "show_hide_key", "ctrl+shift+space", width=18, restart=True)
-        r = self.row(L("Full HUD shortcut", "全屏界面快捷键"))
+        r = self.row(L("Chat widget shortcut", "对话小部件快捷键"))
         self.text(r, "hud_key", "ctrl+shift+j", width=18, restart=True)
 
         self.section(L("Phone", "手机"))
@@ -494,6 +525,80 @@ class SettingsWindow:
         # made on another thread: reading the Fish key from the Keychain can take a moment on a Mac
         threading.Thread(target=lambda: voice.Speaker(cfg).speak(
             "晚上好，这是我的声音。" if zh else "Good evening. This is how I sound."), daemon=True).start()
+
+    # ---------- Live mode (Gemini Live) ----------
+    def live_settings(self):
+        r = self.row(L("Voice mode", "语音模式"),
+                     L("Classic: Claude answers and Wisp reads it out. Live: a real-time call with Gemini Live - it "
+                       "answers in about a second and you can cut in any time; Claude still does the work on your "
+                       "computer in the background. Live needs a free Gemini API key.",
+                       "经典：Claude 回答，Wisp 朗读。实时：和 Gemini Live 实时通话，大约一秒就回答，随时可以打断；"
+                       "电脑上的事情仍由 Claude 在后台完成。实时模式需要免费的 Gemini API 密钥。"))
+        self.dropdown(r, "voice_mode", [("classic", L("Classic", "经典")), ("live", L("Live (Gemini)", "实时（Gemini）"))],
+                      "classic")
+        r = self.row(L("Gemini API key", "Gemini API 密钥"),
+                     L("Free from Google AI Studio. Stored encrypted on this computer.",
+                       "可在 Google AI Studio 免费获取。加密保存在本机。"))
+        btns = tk.Frame(r, bg=ui.CARD)
+        btns.pack()
+        self.button(btns, L("Set key", "设置密钥"), self.change_gemini_key).pack(side="left")
+        self.button(btns, L("Remove", "删除"), self.remove_gemini_key, danger=True).pack(side="left", padx=(6, 0))
+        self.gemini_area = tk.Frame(self.body, bg=ui.BG)
+        self.gemini_area.pack(fill="x", padx=24)
+        self.gemini_status = tk.Label(self.body, bg=ui.BG, fg=ui.DIM, font=self.f["small"], anchor="w",
+                                      justify="left", wraplength=560)
+        self.gemini_status.pack(fill="x", padx=28)
+        import live
+        r = self.row(L("Live voice", "实时语音"), L("Gemini's own voices.", "Gemini 自带的声音。"))
+        self.dropdown(r, "live_voice", live.VOICES, "Charon")
+        r = self.row(L("Hang up after quiet (seconds)", "安静多久后挂断（秒）"),
+                     L("A Live call ends by itself when nobody's spoken for this long. Or say \"bye\", or press Stop.",
+                       "多久没人说话后自动挂断。也可以说“再见”或按停止。"))
+        self.slider(r, "live_idle_seconds", 25, 10, 90, 5)
+
+    def _gemini_say(self, text, colour):
+        self.win.after(0, lambda: self.gemini_status.winfo_exists() and self.gemini_status.config(text=text, fg=colour))
+
+    def change_gemini_key(self):
+        for w in self.gemini_area.winfo_children():
+            w.destroy()
+        row = tk.Frame(self.gemini_area, bg=ui.BG)
+        row.pack(fill="x", pady=6)
+        e = ui.entry(row, "", show="•", width=40, f=self.f["body"])
+        e.pack(side="left", ipady=4)
+
+        def save():
+            key = e.get().strip()
+            if len(key) < 20:
+                self._gemini_say("✗ " + L("That doesn't look like a Gemini API key.", "这看起来不像 Gemini API 密钥。"), ui.RED)
+                return
+            self._gemini_say(L("Checking…", "正在验证……"), ui.DIM)
+
+            def work():
+                import credentials
+                ok, msg = check_gemini_key(key)
+                if ok:
+                    try:
+                        credentials.save_secret("gemini", key)
+                    except OSError as exc:
+                        ok, msg = False, str(exc)
+                self._gemini_say(("✓ " + L("Saved. ", "已保存。") + msg) if ok else "✗ " + msg,
+                                 ui.GREEN if ok else ui.RED)
+            threading.Thread(target=work, daemon=True).start()
+        ui.FlatButton(row, L("Check & save", "验证并保存"), save, bg=self.accent, fg="#031018", hover=self.accent,
+                      font=self.f["small"]).pack(side="left", padx=6)
+        ui.FlatButton(row, L("Get a free key", "免费获取密钥"), lambda: ui.open_url("https://aistudio.google.com/apikey"),
+                      font=self.f["small"]).pack(side="left")
+
+    def remove_gemini_key(self):
+        def work():
+            import credentials
+            try:
+                credentials.save_secret("gemini", "")
+                self._gemini_say(L("Gemini key removed.", "已删除 Gemini 密钥。"), ui.DIM)
+            except OSError as exc:
+                self._gemini_say("✗ " + str(exc), ui.RED)
+        threading.Thread(target=work, daemon=True).start()
 
     # ---------- Fish Audio (custom voices) ----------
     def fish_settings(self):
@@ -663,8 +768,8 @@ class SettingsWindow:
             telemetry.set_enabled(self.app.cfg, self.changes["share_usage_stats"])
         ui.save_config(self.changes)
         live = {k: v for k, v in self.changes.items()
-                if k in ("user_name", "follow_up_listening", "full_hud", "hud_dim", "share_usage_stats", "talk_view",
-                         "talking_interrupts", "widget_hide_seconds", "conversation_mode", "conversation_seconds", "follow_up_check",
+                if k in ("user_name", "follow_up_listening", "auto_open_chat", "share_usage_stats", "talk_view",
+                         "talking_interrupts", "widget_hide_seconds", "conversation_mode", "conversation_seconds", "follow_up_check", "voice_mode", "live_voice", "live_idle_seconds",
                          "headphones_mode", "phone_screen", "long_task_ack")}
         self.app.cfg.update(live)  # these apply straight away
         voice = {k: v for k, v in self.changes.items() if k in VOICE_KEYS}

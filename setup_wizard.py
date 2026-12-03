@@ -513,7 +513,7 @@ class SetupWizard:
             tips.insert(0, (dict(ui.WAKE_WORDS).get(self.choices["wake"], ""),
                             L("say it any time, then ask", "随时说出唤醒词，然后提问")))
         tips += [(L("Right-click the orb", "右键点击光球"), L("settings, routines, feedback", "设置、例程、反馈")),
-                 (key("hud_key", "ctrl+shift+j"), L("full-screen HUD", "全屏界面")),
+                 (key("hud_key", "ctrl+shift+j"), L("chat widget", "对话小部件")),
                  (key("show_hide_key", "ctrl+shift+space"), L("hide / show", "隐藏 / 显示")),
                  (L("“in the background, …”", "“在后台帮我……”"), L("long tasks while you work", "后台处理耗时任务")),
                  (L("“when I say X, do Y”", "“当我说X的时候，做Y”"), L("make your own routine", "创建你自己的例程"))]

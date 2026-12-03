@@ -38,7 +38,8 @@ KEYCHAIN_SERVICE = "Wisp - Anthropic API key"
 
 # other keys Wisp can keep the same way: name -> (file on Windows, Keychain entry on a Mac)
 SECRETS = {"anthropic": (FILE, KEYCHAIN_SERVICE),
-           "fish": (ROOT / "secrets-fish.bin", "Wisp - Fish Audio API key")}
+           "fish": (ROOT / "secrets-fish.bin", "Wisp - Fish Audio API key"),
+           "gemini": (ROOT / "secrets-gemini.bin", "Wisp - Gemini API key")}
 
 
 def _keychain(*args, input_text=None):

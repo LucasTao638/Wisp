@@ -95,6 +95,8 @@ class Assistant:
         self._rec_started = 0.0
         self._recorder = self._transcriber = None
         self.wake = None
+        self.live = None                 # the open Live-mode call, if any
+        self._ask_lock = threading.Lock()  # one Claude request at a time (Live tasks and normal requests)
         self.wake_enabled = True  # can be switched off from the menu
         self.wake_allowed = True  # the UI turns this off during fullscreen games if configured
         self.last_used = 0.0
@@ -218,6 +220,8 @@ class Assistant:
         if self.recording:
             self.recording = False
             self._recorder.stop()
+        if self.live is not None:
+            self.live.stop("stopped")
         if was_busy:
             self.session.stop()  # ends Claude Code and anything it started; restarts on the next request
         if not quiet:
@@ -655,7 +659,8 @@ class Assistant:
         if checking:
             text = FOLLOW_UP_NOTE + text
         try:
-            result = self.session.ask(text, on_event=on_event)
+            with self._ask_lock:
+                result = self.session.ask(text, on_event=on_event)
         finally:
             self.busy.clear()
             if live["stream"]:
@@ -678,7 +683,10 @@ class Assistant:
                 self.speaker.speak(message)
             self.emit("status", "ready")
             return
-        spoken, body = brain.split_say(result["text"])
+        import show_blocks
+        # charts, pictures and interactives come out of the reply and open as widgets
+        reply_text, shows = show_blocks.extract(result["text"])
+        spoken, body = brain.split_say(reply_text)
         if is_ignore(spoken):
             # Claude says that wasn't meant for Wisp: stay quiet and stop listening for follow-ups
             print("(follow-up ignored: Claude says it wasn't said to Wisp)")
@@ -688,6 +696,11 @@ class Assistant:
             return
         show_heard()
         self.emit("reply", body)
+        for item in shows:
+            self.emit("show", item)
+        if self.source == "pc" and not any(x["kind"] == "chat" for x in shows) \
+                and self.cfg.get("auto_open_chat", True) and show_blocks.wants_chat(body):
+            self.emit("show", {"kind": "chat", "id": "chat"})   # links or code worth copying: open the chat
         self.emit("info", took)
         if spoken_early and _same(spoken, spoken_early[-1]):
             if not self.speaker.speaking:
@@ -731,6 +744,11 @@ class Assistant:
         return self.speaker.speaking
 
     def toggle_listening(self):
+        if self.live is not None:
+            self.live.stop("hung up")
+            return
+        if self.live_mode() and self.start_live():
+            return
         if self.wake and self.wake.capturing:
             self.wake.cancel()
             self.emit("status", "thinking" if self.busy.is_set() else "ready")
@@ -770,7 +788,7 @@ class Assistant:
         from voice import WakeListener
         listener = WakeListener(
             name, self.cfg.get("wake_sensitivity", 0.5), self.cfg.get("finished_talking_pause", 1.2),
-            is_paused=lambda: self.recording or not self.wake_enabled or not self.wake_allowed,
+            is_paused=lambda: self.recording or self.live is not None or not self.wake_enabled or not self.wake_allowed,
             on_wake=self._on_wake,
             on_command=lambda audio, text: self._transcribe_and_submit(audio, wake=True, text=text),
             check_finished=self._check_finished if self.cfg.get("wait_for_unfinished", True) else None,
@@ -806,6 +824,16 @@ class Assistant:
         self.emit("status", "listening")
 
     def _on_wake(self):
+        if self.live_mode():
+            if self.wake:
+                self.wake.cancel()
+            if self.start_live():
+                if self.cfg.get("wake_chime", True):
+                    sysplat.chime("wake")
+                return
+            # no Gemini key yet: carry on the Classic way this time (start_live explained why)
+            if self.wake:
+                self.wake.listen_now()
         telemetry.feature("wake_word")
         self._following_up = False
         self.speaker.stop()
@@ -815,6 +843,10 @@ class Assistant:
             sysplat.chime("wake")
 
     def start_listening(self):
+        if self.live is not None:
+            return                       # already on a Live call (the talk key doesn't need holding)
+        if self.live_mode() and self.start_live():
+            return
         if not self.voice_ready or self.recording:
             return  # also ignores key auto-repeat
         if self.wake and self.wake.capturing:
@@ -837,6 +869,57 @@ class Assistant:
             return
 
         self._transcribe_and_submit(audio)
+
+    # ---------- Live mode (Gemini Live call; Claude does the work) ----------
+    def live_mode(self):
+        return self.cfg.get("voice_mode", "classic") == "live"
+
+    def start_live(self):
+        """Open a Live call. Returns False (and says why) if it can't."""
+        if self.live is not None:
+            return True
+        import credentials
+        key = credentials.load_secret("gemini")
+        if not key:
+            self.emit("error", t("live_no_key"))
+            return False
+        import live
+        telemetry.feature("live_call")
+        self.speaker.stop()
+        self.in_conversation = self._following_up = False
+
+        def ended(call):
+            if self.live is call:
+                self.live = None
+        self.live = live.LiveCall(self, key, self.cfg, on_end=ended)
+        self.emit("status", "listening")
+        self.live.start()
+        return True
+
+    def delegate(self, task):
+        """A task from the Live call for Claude. Shows its work in the Chat widget, opens any widgets it asks
+        for, and returns the result for Gemini to tell the user."""
+        import show_blocks
+        self.emit("tool", "Wisp: " + task[:80])
+
+        def on_event(kind, detail):
+            if kind == "tool":
+                self.emit("tool", detail)
+        note = ("[Live mode: the user is on a voice call with Gemini, which handed you this task and will tell them "
+                "your result. Do it, then reply with a SAY line that sums up the result in one or two sentences, "
+                "with details below as usual.]\n")
+        with self._ask_lock:
+            result = self.session.ask(note + task, on_event=on_event)
+        self._save_session()
+        if not result.get("ok"):
+            return "It didn't work: " + (self._friendly_error(result) or result.get("error") or "unknown error")
+        text, shows = show_blocks.extract(result.get("text", ""))
+        spoken, body = brain.split_say(text)
+        if body:
+            self.emit("reply", body)
+        for item in shows:
+            self.emit("show", item)
+        return (spoken + ("\n\n" + body[:3000] if body else "")).strip() or "Done."
 
     def transcribe_audio(self, audio):
         """Speech-to-text for audio from elsewhere (the phone's mic button). Loads the model if needed."""

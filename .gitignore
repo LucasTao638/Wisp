@@ -2,6 +2,7 @@
 config.json
 secrets.bin
 secrets-fish.bin
+secrets-gemini.bin
 telemetry.json
 state.json
 timers.json

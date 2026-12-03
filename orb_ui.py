@@ -26,7 +26,6 @@ from context import hide_from_screenshots
 import classic_ui  # reuses its jobs window
 from hud_draw import KEY, draw_orb, hex_to_rgb, make_see_through, mix, orb_state, pick_fonts
 from hud_menu import HudMenu
-from overlay import FullHud
 from widget import TalkWidget
 from classic_ui import clean_markdown
 from core import Assistant
@@ -134,8 +133,14 @@ class OrbApp:
         self.assistant.start()
         self._start_tray()
         self._register_show_hide_key()
-        self.overlay = FullHud(self)
         self.widget = TalkWidget(self)
+        # floating widgets (chat, clock, system, and the charts / pictures Wisp shows)
+        import panels
+        import show_panels
+        self.panels = panels.PanelManager(self)
+        panels.register_all(self.panels)
+        self.shows = show_panels.Shows(self.panels)
+        self.root.after(1200, self.panels.restore)
         if sys.platform == "darwin":  # Mac can't exclude windows from screenshots: hide them for a moment
             import context
             context.screenshot_guard = lambda: _CaptureGuard(self)
@@ -238,9 +243,15 @@ class OrbApp:
               if self.update_info else []),
             {"label": t("menu_settings"), "command": self.show_settings},
             {"label": L("Run setup again", "重新运行设置"), "command": self.run_setup},
-            {"label": t("menu_hud"), "command": self.overlay.open,
+            {"sep": True},
+            {"label": L("Chat widget", "对话小部件"), "toggle": (lambda: self.panels.is_open("chat"),
+                                                              lambda on: self.panels.toggle("chat")),
              "hint": _key_label(self.cfg.get("hud_key", "ctrl+shift+j"))},
-            {"label": t("menu_conversation"), "command": self.show_transcript},
+            {"label": L("Clock widget", "时钟小部件"), "toggle": (lambda: self.panels.is_open("clock"),
+                                                               lambda on: self.panels.toggle("clock"))},
+            {"label": L("System widget", "系统小部件"), "toggle": (lambda: self.panels.is_open("system"),
+                                                                lambda on: self.panels.toggle("system"))},
+            {"sep": True},
             {"label": t("menu_phone"), "command": self.show_phone_window},
             {"label": t("menu_routines"), "command": self.show_routines},
             {"label": t("menu_feedback"), "command": self.show_feedback},
@@ -336,12 +347,13 @@ class OrbApp:
                     self.widget.on_event(kind, text)
                     continue
                 self.log.append((kind, text))
-                self._append_transcript(kind, text)
+                if kind == "show":
+                    self.shows.show(text)          # open the chart / picture / interactive / chat
+                    if text.get("kind") != "chat":
+                        self.panels.on_event(kind, text)
+                    continue
                 self.widget.on_event(kind, text)
-                if self.overlay.is_open:
-                    self.overlay.on_event(kind, text)
-                elif kind == "tool":
-                    self.overlay.on_event(kind, text)  # keep the activity list up to date
+                self.panels.on_event(kind, text)
                 if kind == "status":
                     self.status = text
                     if text == "listening":
@@ -356,9 +368,6 @@ class OrbApp:
                     self.caption = f"“{text}”"
                     self.step = ""
                 elif kind == "tool":
-                    if "windows-mcp" in text and self.overlay.is_open:
-                        # Claude is about to click around in your apps - get out of the way
-                        self.overlay.close("Working in your apps\u2026")
                     if not text.startswith("took "):
                         self.step = "› " + self._friendly_step(text)
                 elif kind == "say":
@@ -439,7 +448,7 @@ class OrbApp:
     def _capture_visibility(self, action, done):
         """Hide (then restore) Wisp's windows so a Mac screenshot shows your screen, not Wisp."""
         if action == "hide":
-            self._hidden_for_capture = [w for w in (self.root, self.overlay.dim, self.overlay.hud, self.widget.win)
+            self._hidden_for_capture = [w for w in (self.root, self.widget.win)
                                         if w is not None and w.winfo_viewable()]
             for w in self._hidden_for_capture:
                 w.withdraw()
@@ -496,13 +505,16 @@ class OrbApp:
             self.assistant.stop_listening()
         if self.popup and self.popup.alive():
             self.popup.close()
-        self.overlay.close()
+        if auto:
+            self.panels.hide_all()      # a game or video is fullscreen: get the widgets out of the way
         self.corner_visible = True  # force the withdraw below to happen
         self.set_corner_visible(False)
 
     def show(self):
         if not self.hidden:
             return
+        if self.auto_hidden:
+            self.panels.show_all()
         self.hidden = self.auto_hidden = self.peeking = False
         self.assistant.hotkeys_active = True
         self.assistant.wake_allowed = True
@@ -510,7 +522,7 @@ class OrbApp:
 
     def set_corner_visible(self, visible):
         """Show or hide the small corner orb (it hides while the full HUD is open, or when you hide it)."""
-        visible = visible and not self.hidden and not self.overlay.is_open
+        visible = visible and not self.hidden
         if visible == self.corner_visible:
             return
         self.corner_visible = visible
@@ -523,24 +535,18 @@ class OrbApp:
             self.root.withdraw()
 
     def _talk_view(self):
-        """What appears when you talk: "widget" (side panel), "hud" (full screen) or "orb" (nothing extra)."""
+        """What appears when you talk: "widget" (side panel) or "orb" (nothing extra).
+        (The full-screen HUD is gone: its parts are now widgets you can add.)"""
         view = self.cfg.get("talk_view", "widget")
-        return view if view in ("widget", "hud", "orb") else "widget"
+        return view if view in ("widget", "orb") else "widget"
 
     def _show_talk_view(self):
         """Open the widget or HUD for a conversation. Returns True if something opened."""
         view = self._talk_view()
-        if view == "hud" and self._full_hud_allowed():
-            self.overlay.open()
-            return True
-        if view == "widget" and not self.auto_hidden and not self.overlay.is_open:
+        if view == "widget" and not self.auto_hidden:
             self.widget.show()
             return True
         return False
-
-    def _full_hud_allowed(self):
-        """Open the big HUD when talking - but never over a fullscreen game."""
-        return self.cfg.get("full_hud", True) and not self.auto_hidden and not self.overlay.is_open
 
     def _end_peek(self):
         a = self.assistant
@@ -632,7 +638,7 @@ class OrbApp:
             self.show()
             self.to_corner()
         elif action == "hud":
-            self.overlay.toggle()
+            self.panels.toggle("chat")
         elif action == "phone":
             self.show_phone_window()
         elif action == "settings":
@@ -649,7 +655,7 @@ class OrbApp:
         hwnd = user32.GetForegroundWindow()
         if not hwnd:
             return False
-        own = {self.root.winfo_id()} | self.overlay.handles()
+        own = {self.root.winfo_id()} | self.panels.handles()
         try:
             own.add(int(self.root.wm_frame(), 16))
         except (ValueError, tk.TclError):
@@ -677,8 +683,6 @@ class OrbApp:
 
     def _watch_fullscreen(self):
         try:
-            if self.overlay.is_open:
-                raise StopIteration  # our own HUD is fullscreen - don't count it as a game
             fullscreen = self._foreground_is_fullscreen()
             if fullscreen and not self.hidden:
                 self.hide(auto=True)
@@ -690,34 +694,8 @@ class OrbApp:
 
     # ---------- extra windows ----------
     def show_transcript(self):
-        if self.transcript and self.transcript.winfo_exists():
-            self.transcript.lift()
-            return
-        win = self.transcript = tk.Toplevel(self.root, bg=PANEL)
-        win.title(L("Wisp - conversation", "Wisp - 对话记录"))
-        win.geometry(f"{int(480 * self.s)}x{int(560 * self.s)}")
-        text = tk.Text(win, bg=PANEL, fg=TEXT, wrap="word", bd=0, padx=16, pady=12,
-                       highlightthickness=0, font=self.f_body)
-        text.pack(fill="both", expand=True)
-        text.tag_config("you", foreground=mix(self.accent, "#ffffff", 0.4), spacing1=10)
-        text.tag_config("tool", foreground=DIM, font=self.f_small, lmargin1=10)
-        text.tag_config("say", font=(self.f_body.actual("family"), 11, "bold"))
-        text.tag_config("info", foreground=DIM, font=self.f_small)
-        text.tag_config("error", foreground=RED)
-        self.transcript_text = text
-        for kind, item in self.log:
-            self._append_transcript(kind, item)
-
-    def _append_transcript(self, kind, item):
-        if not (self.transcript and self.transcript.winfo_exists()) or kind in ("status", "voice"):
-            return
-        text = self.transcript_text
-        line = {"user": L(f"You: {item}", f"你：{item}"), "tool": f"› {item}", "reply": clean_markdown(item),
-                "say": item}.get(kind, item)
-        text.config(state="normal")
-        text.insert("end", line + "\n", {"user": "you"}.get(kind, kind))
-        text.config(state="disabled")
-        text.see("end")
+        """The conversation as text: the Chat widget."""
+        self.panels.show("chat")
 
     def show_phone_window(self):
         """The Phone window: QR pairing, away from home, notifications, Android control."""
@@ -858,7 +836,7 @@ class OrbApp:
         self.root.destroy()
 
     def _shutdown(self):
-        self.overlay.close()
+        self.panels.close_all()
         self.remote.stop()
         if getattr(self, "tray", None):
             try:

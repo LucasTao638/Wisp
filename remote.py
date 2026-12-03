@@ -318,6 +318,10 @@ class PhoneRemote:
 
     # ---------- events for the phone ----------
     def _on_event(self, kind, text):
+        if kind == "show" and isinstance(text, dict) and text.get("kind") in ("chart", "image", "interactive"):
+            icon = {"chart": "📊", "image": "🖼", "interactive": "✦"}[text["kind"]]
+            what = {"chart": "Chart", "image": "Picture", "interactive": "Interactive"}[text["kind"]]
+            kind, text = "info", f"{icon} {what} on your computer: {text.get('title', '')}"
         if kind not in ("user", "tool", "reply", "say", "alert", "status", "error", "info"):
             return
         if kind == "info" and (text.startswith("took ") or "Loading speech" in text):

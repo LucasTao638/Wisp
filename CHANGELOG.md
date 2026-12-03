@@ -1,18 +1,34 @@
 # Changelog
 
+## 0.3.1
+- **Live mode** (Settings > Voice > Voice mode): talk to Wisp like a phone call. Your voice streams to Gemini Live and its voice streams straight back, so it answers in about a second, and you can cut in whenever you like - it stops mid-sentence and listens
+  - Say the wake word, click the orb or press the talk key to start a call; it hangs up by itself after a quiet spell (25 seconds by default), when you say bye, or when you press Stop
+  - Claude is still the brain for real work: anything on your computer (apps, files, typing, timers, the phone, your notes) or careful research is handed to Claude Code in the background, and Wisp tells you the result when it's done - the call never goes quiet while it works
+  - Wisp can look at your screen, search the web, and show charts, pictures or text to copy during a call
+  - Works with speakers: Wisp ignores its own voice coming back through the mic, but you talking over it still cuts in. With "Using headphones" on, anything you say cuts in straight away
+  - Choose from Gemini's voices (Charon, the calm, deep one, is the default)
+  - Needs a free Gemini API key from Google AI Studio (Settings > Voice > Gemini API key; stored encrypted). Classic mode stays the default and works exactly as before
+- Network proxies set with HTTPS_PROXY / NO_PROXY are respected for Live calls
+
+## 0.3.0
+- Wisp can now show you things, not just say them. It opens a widget when seeing helps, and still just talks when it doesn't:
+  - **Charts** (bar, line, area, pie, donut, scatter) drawn in Wisp's style - hover for exact values
+  - **Pictures** from the web or your computer, with Open, Copy link and Save (to Downloads)
+  - **Interactive explainers** - small apps with sliders, quizzes or simulations - in their own window
+- New **Chat widget**: the whole conversation as text. Select and copy anything, click links, Copy buttons on every reply and code block, and a box to type to Wisp. It opens by itself when a reply has links or code worth copying (Settings > Look to turn off)
+- The full-screen HUD is gone. Its parts are now widgets you add from the orb's right-click menu: **Chat**, **Clock** (time, timers, focus) and **System** (CPU, memory, battery). Drag them by the header, resize from the corner, pin them on top; Wisp remembers where you put them. Ctrl+Shift+J now opens the Chat widget
+- Widgets get out of the way while a game or video is fullscreen
+- The phone app notes when a chart, picture or interactive was shown on your computer
+
 ## 0.2.5
 - Fixed Wisp freezing ("not responding") when you go to click Stop while it's talking. Hovering over the Stop button made the side widget redraw itself in an endless loop; now it just highlights the button
 - The side widget redraws once for a burst of updates instead of once per update, so it stays smoother while Wisp is talking
 
-## 0.2.4
-- Uninstaller on Mac now keeps your Android phone pairing (android.json) when you choose to keep your data
-- Full-repo sync: every file checked against the complete 0.1.9 project, nothing missing
-
-## 0.2.3
+## 0.1.9
 - Voice changes in Settings (voice, style, speed, Fish Audio key/voice/model) now apply as soon as you save - no restart needed
 - If the Fish Audio voice doesn't work while you're using Wisp (no credit, wrong voice, can't connect), Wisp now tells you why instead of quietly switching to the Microsoft voice. Same if Fish Audio is chosen but the key or voice is missing
 
-## 0.2.2
+## 0.1.8
 - Wisp starts talking much sooner:
   - It speaks Claude's reply sentence by sentence as it's written, instead of waiting for the whole spoken line
   - The voice plays while it's still downloading (streamed), instead of waiting for each clip to finish
@@ -62,7 +78,7 @@
 - Dark title bars on Windows; fixed the Save button in Settings so "Restart now" works
 
 ## 0.1.3
-- Conversation mode: after each reply Wisp keeps listening for a few seconds, so you can just carry on talking - no "Hey Jarvis" every time. Say "thanks, that's all" (â€œè°¢è°¢ï¼Œæ²¡äº‹äº†â€) or stay quiet to finish. Background noise and coughs don't count
+- Conversation mode: after each reply Wisp keeps listening for a few seconds, so you can just carry on talking - no "Hey Jarvis" every time. Say "thanks, that's all" (“谢谢，没事了”) or stay quiet to finish. Background noise and coughs don't count
 - Talks like a person: Wisp's replies are now casual and natural, react to what you said, remember the conversation ("what about tomorrow?") and sometimes ask something back - no more "Certainly!" or "anything else?"
 - Headphones option: wearing headphones? Just start talking while Wisp is speaking and it stops to listen
 - Settings for all of these under Settings > Listening
@@ -73,8 +89,8 @@
 
 ## 0.1.2
 - New side widget: when you talk, a small panel appears beside the orb instead of the full-screen HUD (no dimming, nothing in the middle of the screen). It shows what Wisp heard, what it's doing and its reply, with a Stop button. Choose widget / full-screen HUD / just the orb in Settings
-- Waits until you've really finished talking: a longer, smarter pause (adapts to background noise), a little extra time after short phrases, and it keeps listening if you trail off ("open Spotify andâ€¦", "um")
-- Interrupt any time: the Stop button, F10, Esc, or just say "stop" / "never mind" (â€œåœâ€ / â€œåˆ«è¯´äº†â€). Talking over Wisp with a new request stops the old one instead of queuing it
+- Waits until you've really finished talking: a longer, smarter pause (adapts to background noise), a little extra time after short phrases, and it keeps listening if you trail off ("open Spotify and…", "um")
+- Interrupt any time: the Stop button, F10, Esc, or just say "stop" / "never mind" (“停” / “别说了”). Talking over Wisp with a new request stops the old one instead of queuing it
 - Stopping is clean now: no "something went wrong" afterwards, and anything Claude was doing in your apps stops too
 
 ## 0.1.1
@@ -93,4 +109,4 @@
 - Automatic update checks with one-click updates
 - Anonymous usage stats (on by default, can be turned off; see PRIVACY.md)
 - **Chinese (Simplified)**: speak and get answers in Chinese, Chinese voices, Chinese quick commands (timers, reminders, focus, opening apps and sites, routines), and a translated interface. Choose it at setup or in Settings > Language
-- **Feedback**: send ideas or bug reports from the menu, the phone app, or by voice ("I have a suggestionâ€¦" / "æˆ‘æœ‰ä¸ªå»ºè®®â€¦â€¦"), with optional rating, email and log; works offline and retries later
+- **Feedback**: send ideas or bug reports from the menu, the phone app, or by voice ("I have a suggestion…" / "我有个建议……"), with optional rating, email and log; works offline and retries later

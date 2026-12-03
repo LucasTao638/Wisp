@@ -42,6 +42,8 @@ LANGUAGE_DEFAULTS = {
 }
 
 STRINGS = {
+    "live_no_key": {"en": "Live mode needs a Gemini API key - add one in Settings > Voice. Using Classic for now.",
+                    "zh": "实时模式需要 Gemini API 密钥，请在“设置 > 声音”中添加。这次先用经典模式。"},
     # ---------- status words (HUD) ----------
     "status_starting": {"en": "INITIALISING", "zh": "启动中"},
     "status_ready": {"en": "ONLINE", "zh": "在线"},
@@ -119,7 +121,7 @@ STRINGS = {
     # ---------- menu ----------
     "menu_update": {"en": "Update now to {version}", "zh": "立即更新到 {version}"},
     "menu_settings": {"en": "Settings", "zh": "设置"},
-    "menu_hud": {"en": "Open full HUD", "zh": "打开全屏界面"},
+    "menu_hud": {"en": "Chat widget", "zh": "对话小部件"},
     "menu_conversation": {"en": "Show conversation", "zh": "查看对话"},
     "menu_phone": {"en": "Phone", "zh": "手机"},
     "menu_routines": {"en": "Routines", "zh": "例程"},

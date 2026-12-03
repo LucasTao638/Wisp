@@ -311,6 +311,11 @@ class PcmPlayer:
     def finish(self):
         self._finished = True
 
+    def clear(self):
+        """Drop everything not yet played (someone cut in), but keep the speaker open for what comes next."""
+        with self._lock:
+            self._buf = np.zeros(0, np.float32)
+
     def _callback(self, outdata, frames, _time, _status):
         with self._lock:
             if not self._playing:

@@ -5,6 +5,7 @@
 Talk to it (or type), and Wisp searches the web properly, opens and controls apps, runs long jobs in the background while you keep working, sets timers, runs your own routines, and lets you control your PC from your phone. Its brain is Claude, by Anthropic.
 
 - 🎙️ **Hands-free**: say a wake phrase (e.g. "Hey Jarvis") or hold a key. It answers out loud with a natural voice, and keeps listening when it asks you a question.
+- ⚡ **Live mode** (optional): talk to Wisp like a phone call. It answers in about a second and you can cut in any time, powered by Gemini Live (free API key), while Claude still does the work on your computer in the background.
 - 🗣️ **Any voice you like**: free Microsoft voices built in, or bring a [Fish Audio](https://fish.audio) key to use any voice from their library or your own cloned one.
 - 🖥️ **Does things, not just talks**: opens apps, clicks and types in them, manages files, runs commands (Windows-MCP on Windows, AppleScript on Mac).
 - 🔎 **Real research**: reads actual web pages, checks dates, keeps digging until it has the answer.
@@ -15,7 +16,7 @@ Talk to it (or type), and Wisp searches the web properly, opens and controls app
 - 🔁 **Routines you make by talking**: "when I say movie night, open Netflix and turn the volume down".
 - 📱 **Phone remote**: chat, media keys, screenshots, timers and routines from your phone's browser.
 - 🧠 **Memory**: remembers what you ask it to (in a file on your PC you can read and edit).
-- ✨ **Floating orb + full-screen HUD**, tray icon (Windows) / Dock icon (Mac), hides itself during fullscreen games on Windows.
+- ✨ **Floating orb + widgets**: add Chat, Clock and System widgets anywhere on your screen. Wisp also shows you things when that beats talking: **charts**, **pictures** and **interactive explainers** pop up as widgets, and the Chat widget keeps every link and snippet ready to copy. Tray icon (Windows) / Dock icon (Mac); hides itself during fullscreen games on Windows.
 
 ## Install
 
@@ -61,7 +62,7 @@ Wisp is free. Claude is pay-as-you-go through your own Anthropic API key: you pa
 | Say **"Hey Jarvis"** (or your wake phrase), hold **F9**, or click the orb | Wake phrase, hold **Right Option**, or click the orb | Talk |
 | Type in the box under the orb | same | Type instead |
 | **Right-click the orb** | **Right-click** (or Ctrl-click) the orb | Menu: Settings, Routines, Connect phone, Update… |
-| **Ctrl+Shift+J** | **Ctrl+Option+J** | Full-screen HUD |
+| **Ctrl+Shift+J** | **Ctrl+Option+J** | Chat widget |
 | **Ctrl+Shift+Space** or the tray icon | **Ctrl+Option+Space** or the Dock icon | Hide / show |
 | **Esc** / **F10** | **Esc** / **Ctrl+Option+X** | Stop |
 
@@ -79,7 +80,7 @@ Things to try:
 
 ### 中文 / Chinese
 
-Wisp works in Simplified Chinese: you speak Chinese, it answers and speaks in Chinese, and the menus, HUD, Settings and phone app are in Chinese. Pick **中文** on the first setup screen, or later in **Settings > Language** (then restart).
+Wisp works in Simplified Chinese: you speak Chinese, it answers and speaks in Chinese, and the menus, widgets, Settings and phone app are in Chinese. Pick **中文** on the first setup screen, or later in **Settings > Language** (then restart).
 
 - Quick commands work in Chinese too: *"设一个十分钟的计时器"*, *"明天早上八点提醒我开会"*, *"开始专注"*, *"打开微信"*, *"打开B站"*, *"在后台帮我调研一下……"*, *"当我说学习模式的时候，打开记事本"*, *"我有个建议：……"*
 - Chinese uses a larger speech-recognition model (Whisper "small", about 460 MB, downloaded once the first time you talk).
