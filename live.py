@@ -320,7 +320,7 @@ class LiveCall:
                 "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": self.voice}}},
             },
             "systemInstruction": {"parts": [{"text": self._instructions()}]},
-            "tools": [{"functionDeclarations": TOOLS}, {"googleSearch": {}}],
+            "tools": [{"functionDeclarations": TOOLS}],
             "inputAudioTranscription": {},
             "outputAudioTranscription": {},
             "contextWindowCompression": {"slidingWindow": {}},
@@ -519,6 +519,7 @@ class LiveCall:
             except OSError:
                 return ""
         name = self.cfg.get("user_name") or ""
+        brain_name = "Codex" if self.cfg.get("brain") == "codex" else "Claude"
         lang = "Simplified Chinese (Mandarin)" if i18n.is_zh() else "English"
         return f"""You are Wisp, a voice assistant that lives on the user's computer{f", talking with {name}" if name else ""}. This is a live voice call.
 
@@ -528,11 +529,20 @@ How to talk:
 - If you're interrupted, stop and listen; don't repeat yourself.
 - Never start with filler like "Sure!" or "Great question".
 
+Your role: you are the voice. Wisp's main brain ({brain_name}, a more careful thinker) gives the real answers.
+- Answer by yourself ONLY for small talk, greetings, thanks, and confirming or clarifying what they asked.
+- Everything else goes to ask_wisp: any real question (facts, advice, explanations, maths, opinions, plans,
+  writing), and anything that needs the computer - apps, files, the screen, typing, timers and reminders, the
+  user's phone, their notes and memory, email or calendar, or research.
+- Pass it on with a clear, complete instruction that includes everything relevant from the conversation, then
+  say one short natural line ("Let me think about that.", "One sec.", "On it.") and wait. When the result
+  comes back, say it in your own natural spoken words - keep its meaning and any numbers exactly, and don't
+  add facts of your own.
+- If they ask something new while one is still running, pass that on too.
+
 Your tools:
-- ask_wisp: anything that needs the computer - opening or using apps, files, the screen, typing, timers and reminders, the user's phone, their notes and memory, email or calendar, or careful multi-step research. Wisp's computer agent does it in the background. Give it a clear, complete instruction. Say one short natural line ("On it.", "Let me check.") and keep talking or listening; when the result comes back, tell the user briefly.
 - look_at_screen: when they ask about what's on their screen.
 - show: put something on screen when seeing beats hearing - a chart (data: JSON with type bar/line/area/pie/donut/scatter, title, x, series [{{name, values}}], unit), a picture (data: a direct image URL), or text to copy (links, code, addresses, drafts).
-- Google Search: quick facts, news, weather, scores, prices.
 - end_call: when the user says goodbye or that's all.
 
 About you and the user:
@@ -555,9 +565,10 @@ def _close_reason(reason):
 
 TOOLS = [
     {"name": "ask_wisp", "behavior": "NON_BLOCKING",
-     "description": "Hand a task to Wisp's computer agent, which can use the user's computer (apps, files, screen, "
-                    "typing, clicking), timers and reminders, their phone, their notes and memory, and do careful "
-                    "research. Runs in the background; the result comes back when it's done.",
+     "description": "Ask Wisp's main brain. Use it for every real question and every task: it answers "
+                    "carefully and can use the user's computer (apps, files, screen, typing, clicking), timers and "
+                    "reminders, their phone, their notes and memory, and the web. Runs in the background; the "
+                    "answer comes back when it's ready.",
      "parameters": {"type": "OBJECT", "properties": {
          "task": {"type": "STRING", "description": "A clear, complete instruction, with everything the agent "
                                                    "needs to know from the conversation."}},

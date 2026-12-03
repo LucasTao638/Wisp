@@ -32,3 +32,4 @@ build/
 .ruff_cache/
 android.json
 bin/
+workspace/AGENTS.md

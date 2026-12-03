@@ -100,7 +100,7 @@ class Assistant:
         self.wake_enabled = True  # can be switched off from the menu
         self.wake_allowed = True  # the UI turns this off during fullscreen games if configured
         self.last_used = 0.0
-        self.session = brain.LiveSession(self.cfg, self._load_session())
+        self.session = brain.make_session(self.cfg, self._load_session())
         self.pending_offer = None
         self._stop_gen = 0            # goes up every time you interrupt, so a stopped request stays quiet
         self.in_conversation = False  # you're talking with Wisp: it keeps listening after each reply
@@ -268,7 +268,7 @@ class Assistant:
         if spoken and self.is_end_phrase(text):      # "thanks, that's all", "谢谢，没事了"...
             self.end_conversation(text)
             return
-        self.in_conversation = spoken and self.cfg.get("conversation_mode", True)
+        self.in_conversation = False     # (conversation mode is gone: Wisp only listens again after a question)
         if follow_up and self.cfg.get("follow_up_check", True):
             # let Claude decide whether this was actually said to Wisp; shown normally once it answers
             self.requests.put((FOLLOW_UP_NOTE + text, source))
@@ -356,9 +356,7 @@ class Assistant:
                 if self.source != "pc":
                     return
                 if self._is_question(text):
-                    self._follow_up()
-                elif self.in_conversation:
-                    self._follow_up(conversation=True)
+                    self._follow_up()      # only listen again when Wisp actually asked you something
             self.speaker.speak(text, on_done=done, on_start=self._log_timing)
         else:
             self.emit("status", self._idle_status())
@@ -376,9 +374,7 @@ class Assistant:
             if self.source != "pc":
                 return
             if self._is_question(stream.text):
-                self._follow_up()
-            elif self.in_conversation:
-                self._follow_up(conversation=True)
+                self._follow_up()          # only listen again when Wisp actually asked you something
         stream = self.speaker.speak_stream(on_done=done, on_start=self._log_timing)
         return stream
 
@@ -458,9 +454,13 @@ class Assistant:
 
     @staticmethod
     def _is_question(text):
-        """Wisp asked you something (so it should listen for your answer)."""
-        text = text.strip().strip("\"'”’)")
-        return text.endswith(("?", "？")) or text.endswith(("吗", "呢"))
+        """Wisp asked you something (so it should listen for your answer): a question in its last two
+        sentences, e.g. "Want me to book it? Just say the word." counts too."""
+        text = (text or "").strip().strip("\"'”’)")
+        if not text:
+            return False
+        sentences = [x.strip() for x in re.split(r"(?<=[.!?。！？])\s*", text) if x.strip()]
+        return any(x.rstrip("\"'”’)").endswith(("?", "？", "吗", "呢", "吗。", "呢。")) for x in sentences[-2:])
 
     def _follow_up(self, conversation=False):
         """Open the mic so you can just answer - after Wisp asks something, or after every reply while you're

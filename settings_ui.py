@@ -20,7 +20,7 @@ def models():
             ("opus", L("Opus - smartest, slowest, most expensive", "Opus - 最聪明、最慢、最贵"))]
 
 
-SECTION_ICONS = {"Language": "文", "Claude": "◈", "You": "◉", "Voice": "◖", "Listening": "◍", "Look": "◐",
+SECTION_ICONS = {"Language": "文", "Claude": "◈", "Brain": "◈", "You": "◉", "Voice": "◖", "Listening": "◍", "Look": "◐",
                  "System": "▣", "Feedback": "✎", "Updates": "⟳"}
 
 
@@ -258,7 +258,14 @@ class SettingsWindow:
                                               "你说的语言和 Wisp 回答的语言，同时切换合适的声音和语音识别。需要重启。"))
         self.language_dropdown(r)
 
-        self.section("Claude")
+        self.section(L("Brain", "大脑"))
+        r = self.row(L("Wisp's brain", "Wisp 的大脑"),
+                     L("Claude (Anthropic, pay as you go) or Codex (OpenAI - works with a free ChatGPT account).",
+                       "Claude（Anthropic，按用量付费）或 Codex（OpenAI，免费 ChatGPT 账户即可）。"))
+        self.dropdown(r, "brain", [("claude", "Claude"), ("codex", L("Codex (ChatGPT)", "Codex（ChatGPT）"))],
+                      "claude", restart=True)
+        import codex_setup
+        codex_setup.status_card(self.body, self.f, self.accent).pack(fill="x", padx=24, pady=4)
         r = self.row(L("Anthropic API key", "Anthropic API 密钥"),
                      L(f"Currently: {credentials.masked()}. Stored encrypted on this computer.",
                        f"当前：{credentials.masked()}。加密保存在本机。"))
@@ -271,7 +278,8 @@ class SettingsWindow:
         self.key_area.pack(fill="x", padx=24)
         claude_setup.status_card(self.body, self.f, self.accent, credentials.load_api_key).pack(
             fill="x", padx=24, pady=4)
-        r = self.row(L("Model", "模型"), L("Which Claude model answers you.", "由哪个 Claude 模型回答你。"))
+        r = self.row(L("Claude model", "Claude 模型"), L("Which Claude model answers you (when Claude is the brain).",
+                                                        "Claude 作为大脑时，由哪个模型回答你。"))
         self.dropdown(r, "model", models(), "sonnet", restart=True)
 
         self.section(L("You", "你"))
@@ -314,23 +322,17 @@ class SettingsWindow:
                      L("Lower = hears you more easily; higher = fewer false alarms.", "越低越容易听到你；越高误唤醒越少。"))
         self.slider(r, "wake_sensitivity", 0.5, 0.3, 0.8, 0.05, restart=True)
         r = self.row(L("Listen for my answer after a question", "提问后自动聆听回答"),
-                     L("Reopens the mic when Wisp asks you something.", "Wisp 向你提问时自动重新打开麦克风。"))
+                     L("Wisp only listens again when it asks you something. When a task is done, it stops and waits "
+                       "for the wake phrase.", "只有 Wisp 向你提问时才会再次聆听。任务完成后就停下，等你说唤醒词。"))
         self.switch(r, "follow_up_listening", True)
         r = self.row(L("Push-to-talk key", "按住说话键"), L("e.g. f9, alt_r (Right Alt / Option), ctrl+alt+t",
                                                          "例如 f9、alt_r（右 Alt / Option）、ctrl+alt+t"))
         self.text(r, "talk_key", "f9", width=10, restart=True)
 
-        r = self.row(L("Conversation mode", "对话模式"),
-                     L("After each reply, keep listening so you can just carry on - no wake phrase. "
-                       "Say “that's all” or stay quiet to finish.",
-                       "每次回答后继续听，你可以直接接着说，不用唤醒词。说“没事了”或不说话即结束。"))
-        self.switch(r, "conversation_mode", True)
-        r = self.row(L("Keep listening for", "继续听多久"), L("Seconds after each reply.", "每次回答后的秒数。"))
-        self.slider(r, "conversation_seconds", 8, 4, 20, 1)
         r = self.row(L("Ignore talk that isn't for Wisp", "忽略不是对 Wisp 说的话"),
-                     L("While it keeps listening, Wisp ignores speech that's much quieter than you usually are "
-                       "at the mic, and stays silent if what it heard was clearly said to someone else.",
-                       "继续听的时候，比你平时对着麦克风说话明显更小声的话会被忽略；"
+                     L("While it listens for your answer, Wisp ignores speech that's much quieter than you usually "
+                       "are at the mic, and stays silent if what it heard was clearly said to someone else.",
+                       "等你回答时，比你平时对着麦克风说话明显更小声的话会被忽略；"
                        "如果听到的明显是对别人说的，Wisp 会保持安静。"))
         self.switch(r, "follow_up_check", True)
         r = self.row(L("I use headphones", "我戴耳机"),
@@ -769,7 +771,7 @@ class SettingsWindow:
         ui.save_config(self.changes)
         live = {k: v for k, v in self.changes.items()
                 if k in ("user_name", "follow_up_listening", "auto_open_chat", "share_usage_stats", "talk_view",
-                         "talking_interrupts", "widget_hide_seconds", "conversation_mode", "conversation_seconds", "follow_up_check", "voice_mode", "live_voice", "live_idle_seconds",
+                         "talking_interrupts", "widget_hide_seconds", "follow_up_check", "voice_mode", "live_voice", "live_idle_seconds",
                          "headphones_mode", "phone_screen", "long_task_ack")}
         self.app.cfg.update(live)  # these apply straight away
         voice = {k: v for k, v in self.changes.items() if k in VOICE_KEYS}

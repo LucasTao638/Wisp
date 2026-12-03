@@ -415,6 +415,27 @@ def run_claude(prompt, cfg, session_id=None, on_event=None, background=False):
     return result
 
 
+def which(cfg):
+    """The chosen brain: "claude" (Claude Code, the default) or "codex" (OpenAI Codex)."""
+    return "codex" if (cfg or {}).get("brain") == "codex" else "claude"
+
+
+def make_session(cfg, session_id=None):
+    """A long-lived session with the chosen brain."""
+    if which(cfg) == "codex":
+        import codex_brain
+        return codex_brain.CodexSession(cfg, session_id)
+    return LiveSession(cfg, session_id)
+
+
+def run_brain(prompt, cfg, session_id=None, on_event=None, background=False):
+    """A one-off request (background jobs) with the chosen brain."""
+    if which(cfg) == "codex":
+        import codex_brain
+        return codex_brain.run_codex(prompt, cfg, session_id, on_event, background)
+    return run_claude(prompt, cfg, session_id, on_event, background)
+
+
 def split_say(text):
     """Pull out the 'SAY:' line (what gets spoken) from the rest of the reply."""
     say, keep = "", []

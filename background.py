@@ -69,7 +69,7 @@ def run_job(job_id):
         log.flush()
 
     try:
-        res = brain.run_claude(BACKGROUND_NOTE + job["task"], cfg, on_event=on_event, background=True)
+        res = brain.run_brain(BACKGROUND_NOTE + job["task"], cfg, on_event=on_event, background=True)
         say, body = brain.split_say(res["text"])
         job.update(status="done" if res["ok"] else "failed", result=body, say=say,
                    error=res["error"], session_id=res["session_id"])

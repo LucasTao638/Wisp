@@ -5,6 +5,7 @@
 Talk to it (or type), and Wisp searches the web properly, opens and controls apps, runs long jobs in the background while you keep working, sets timers, runs your own routines, and lets you control your PC from your phone. Its brain is Claude, by Anthropic.
 
 - 🎙️ **Hands-free**: say a wake phrase (e.g. "Hey Jarvis") or hold a key. It answers out loud with a natural voice, and keeps listening when it asks you a question.
+- 🧠 **Choose the brain**: Claude (Anthropic) or Codex (OpenAI). Codex works with a free ChatGPT account, so Wisp can be completely free.
 - ⚡ **Live mode** (optional): talk to Wisp like a phone call. It answers in about a second and you can cut in any time, powered by Gemini Live (free API key), while Claude still does the work on your computer in the background.
 - 🗣️ **Any voice you like**: free Microsoft voices built in, or bring a [Fish Audio](https://fish.audio) key to use any voice from their library or your own cloned one.
 - 🖥️ **Does things, not just talks**: opens apps, clicks and types in them, manages files, runs commands (Windows-MCP on Windows, AppleScript on Mac).

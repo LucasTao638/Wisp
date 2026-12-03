@@ -42,6 +42,7 @@ class SetupWizard:
             "autostart": autostart.is_enabled() if sys.platform in ("win32", "darwin") else False,
             "stats": self.cfg.get("share_usage_stats", True),
             "personality": self.cfg.get("personality", "butler"),
+            "brain": "codex" if self.cfg.get("brain") == "codex" else "claude",
         }
         self.key_ok = credentials.has_api_key()
         self.connected = False
@@ -49,7 +50,7 @@ class SetupWizard:
         self.pages = [
             (self.page_language, ("Language", "语言")),
             (self.page_welcome, ("Welcome", "欢迎")),
-            (self.page_connect, ("Connect Claude", "连接 Claude")),
+            (self.page_connect, ("Brain", "大脑")),
             (self.page_you, ("You", "关于你")),
             (self.page_listen, ("Talking", "对话")),
             (self.page_stats, ("Privacy", "隐私")),
@@ -250,9 +251,20 @@ class SetupWizard:
 
     # ---------- 3. connect Claude ----------
     def page_connect(self):
-        self.heading(L("Connect Claude", "连接 Claude"),
-                     L(f"{APP_NAME}'s brain is Claude, made by Anthropic. Pick one way to connect it:",
-                       f"{APP_NAME} 的大脑是 Anthropic 公司的 Claude。选择一种连接方式："))
+        self.heading(L("Choose Wisp's brain", "选择 Wisp 的大脑"),
+                     L("The AI that understands you and does things on your computer.",
+                       "负责理解你、并在电脑上帮你做事的 AI。"))
+        brains = tk.Frame(self.body, bg=ui.BG)
+        brains.pack(fill="x", pady=(0, 10))
+        self.choice(brains, L("Claude  (recommended)", "Claude（推荐）"),
+                    L("By Anthropic. Pay as you go - about a cent a request.", "Anthropic 出品。按用量付费，每次约一美分。"),
+                    self.choices["brain"] == "claude", lambda: self.pick_brain("claude"), side="left")
+        self.choice(brains, L("Codex  (free option)", "Codex（免费选项）"),
+                    L("By OpenAI. Free with a ChatGPT account.", "OpenAI 出品。免费 ChatGPT 账户即可。"),
+                    self.choices["brain"] == "codex", lambda: self.pick_brain("codex"), side="right")
+        if self.choices["brain"] == "codex":
+            self.connect_codex()
+            return
         cards = tk.Frame(self.body, bg=ui.BG)
         cards.pack(fill="x")
         self.choice(cards, L("Option 1:  API key", "方式一：API 密钥"),
@@ -273,9 +285,36 @@ class SetupWizard:
                                                     on_ready=self.mark_connected)
         self.claude_card.pack(fill="x", pady=(12, 0))
         self.note(self.body, L("Both options are pay-as-you-go through your Anthropic account: most requests cost "
-                               "about a cent. Set a monthly limit so there are no surprises.",
-                               "两种方式都通过你的 Anthropic 账户按用量付费：大多数请求约一美分。"
-                               "建议设置每月上限。"), pady=(10, 0))
+                               "about a cent (choose the Haiku model in Settings to pay even less). Set a monthly "
+                               "limit so there are no surprises.",
+                               "两种方式都通过你的 Anthropic 账户按用量付费：大多数请求约一美分（在设置中选择 Haiku "
+                               "模型更便宜）。建议设置每月上限。"), pady=(10, 0))
+
+    def pick_brain(self, which):
+        self.choices["brain"] = which
+        self.connected = False
+        ui.save_config({"brain": which})
+        self.show()
+
+    def connect_codex(self):
+        panel = holo.Card(self.body, accent=self.accent, padx=18, pady=8)
+        panel.pack(fill="x")
+        self.numbered(panel, 1, L("Install Codex", "安装 Codex"),
+                      L("OpenAI's agent that does the thinking. Use the Install button below.",
+                        "负责思考的 OpenAI 智能体。点击下方的安装按钮。"))
+        self.numbered(panel, 2, L("Sign in with ChatGPT", "用 ChatGPT 登录"),
+                      L("Click Sign in, choose “Sign in with ChatGPT” and finish in your browser. "
+                        "No account? Make a free one at chatgpt.com.",
+                        "点击登录，选择“Sign in with ChatGPT”，在浏览器中完成。没有账户？在 chatgpt.com 免费注册。"))
+        self.numbered(panel, 3, L("Test it", "测试"),
+                      L("Click Test connection. A ✓ means you're done.", "点击“测试连接”，显示 ✓ 就完成了。"))
+        import codex_setup
+        self.codex_card = codex_setup.status_card(self.body, self.f, self.accent, on_ready=self.mark_connected)
+        self.codex_card.pack(fill="x", pady=(12, 0))
+        self.note(self.body, L("Free ChatGPT accounts get a smaller Codex allowance; Plus and above get more. "
+                               "You can switch brains any time in Settings > Brain.",
+                               "免费 ChatGPT 账户的 Codex 额度较少，Plus 及以上更多。可随时在“设置 > 大脑”中切换。"),
+                  pady=(10, 0))
 
     def pick_way(self, way):
         self.connect_way = way
@@ -525,17 +564,17 @@ class SetupWizard:
             tk.Label(row, text=k, bg=ui.CARD, fg=self.accent, font=self.f["head"], width=24, anchor="w").pack(
                 side="left")
             tk.Label(row, text=what, bg=ui.CARD, fg=ui.TEXT, font=self.f["body"], anchor="w").pack(side="left")
-        if not (self.key_ok or self.connected):
-            self.note(self.body, L("Claude isn't connected yet (or wasn't tested). You can finish this any time "
-                                   "in Settings > Claude.",
-                                   "Claude 尚未连接（或未测试）。之后可以随时在“设置 > Claude”中完成。"),
+        if not (self.connected or (self.key_ok and self.choices["brain"] == "claude")):
+            self.note(self.body, L("The brain isn't connected yet (or wasn't tested). You can finish this any time "
+                                   "in Settings > Brain.",
+                                   "大脑尚未连接（或未测试）。之后可以随时在“设置 > 大脑”中完成。"),
                       colour=ui.RED, pady=(14, 0))
 
     # ---------- save ----------
     def finish(self):
         c = self.choices
         ui.save_config({"user_name": c["name"], "edge_voice": c["voice"], "voice_engine": "edge",
-                        "personality": c["personality"],
+                        "personality": c["personality"], "brain": c["brain"],
                         "language": i18n.LANG, "wake_word": c["wake"], "share_usage_stats": bool(c["stats"]),
                         "setup_done": True})
         if sys.platform in ("win32", "darwin"):

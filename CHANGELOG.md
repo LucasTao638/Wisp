@@ -1,14 +1,17 @@
 # Changelog
 
-## 0.3.1
+## 0.3.2
 - **Live mode** (Settings > Voice > Voice mode): talk to Wisp like a phone call. Your voice streams to Gemini Live and its voice streams straight back, so it answers in about a second, and you can cut in whenever you like - it stops mid-sentence and listens
   - Say the wake word, click the orb or press the talk key to start a call; it hangs up by itself after a quiet spell (25 seconds by default), when you say bye, or when you press Stop
-  - Claude is still the brain for real work: anything on your computer (apps, files, typing, timers, the phone, your notes) or careful research is handed to Claude Code in the background, and Wisp tells you the result when it's done - the call never goes quiet while it works
-  - Wisp can look at your screen, search the web, and show charts, pictures or text to copy during a call
+  - Gemini is only the voice: it handles small talk itself and hands every real question and task to Wisp's brain (Claude or Codex) in the background, then tells you the answer in its own words - so answers are as smart as Classic mode, and the call never goes quiet while the brain works
+  - Wisp can look at your screen and show charts, pictures or text to copy during a call
   - Works with speakers: Wisp ignores its own voice coming back through the mic, but you talking over it still cuts in. With "Using headphones" on, anything you say cuts in straight away
   - Choose from Gemini's voices (Charon, the calm, deep one, is the default)
   - Needs a free Gemini API key from Google AI Studio (Settings > Voice > Gemini API key; stored encrypted). Classic mode stays the default and works exactly as before
 - Network proxies set with HTTPS_PROXY / NO_PROXY are respected for Live calls
+- **Choose Wisp's brain**: Claude (Anthropic) or **Codex** (OpenAI), on the setup screen or in Settings > Brain. Codex works with any ChatGPT account, including the free one (smaller allowance), so Wisp can now run for free. Wisp installs Codex with OpenAI's official installer, and you sign in with ChatGPT in Codex's own window. Everything works the same with either brain: speaking, widgets, app control, background jobs
+- Settings > Claude is now Settings > Brain
+- Wisp no longer keeps listening after every reply. It only opens the mic again when it asks you a question (like "Want me to book it?"); when a task is done and there's nothing to add, it goes quiet and waits for the wake phrase. Conversation mode (and its settings) is gone; this is now how Wisp always behaves
 
 ## 0.3.0
 - Wisp can now show you things, not just say them. It opens a widget when seeing helps, and still just talks when it doesn't:

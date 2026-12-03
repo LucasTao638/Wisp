@@ -8,6 +8,7 @@
   "wake_word_while_fullscreen": true,
   "peek_seconds": 6,
   "whisper_model": "base.en",
+  "brain": "claude",
   "model": "sonnet",
   "background_model": "",
   "ui": "orb",
@@ -54,8 +55,6 @@
   "finished_talking_pause": 1.2,
   "wait_for_unfinished": true,
   "talking_interrupts": true,
-  "conversation_mode": true,
-  "conversation_seconds": 8,
   "follow_up_check": true,
   "follow_up_loudness": 0.45,
   "headphones_mode": false,
@@ -68,5 +67,6 @@
   "follow_up_listening": true,
   "fish_voice_id": "",
   "fish_model": "s2.1-pro",
-  "fish_ai_effect": false
+  "fish_ai_effect": false,
+  "codex_model": ""
 }
